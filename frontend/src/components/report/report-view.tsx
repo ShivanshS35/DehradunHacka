@@ -1,8 +1,10 @@
 import { ArrowUpRight, Bell, BellRing } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, safe, type Report } from "../../api";
+import { balance } from "@/lib/balance";
 import { useSession } from "@/lib/session";
+import { sources } from "@/lib/sources";
 import { Notice, Problem } from "../notice";
 import { Button } from "../ui/button";
 import { AnswerGrid } from "./answer-grid";
@@ -15,10 +17,20 @@ import { SourceCard } from "./source-card";
 import { SummaryBanner } from "./summary-banner";
 import { TrackRecord } from "./track-record";
 
-/** Two columns that fill on their own, so a long track record never leaves a hole beside it. */
-export const Evidence = ({ r }: { r: Report }) => <div className="grid gap-3 lg:grid-cols-2">
-  <div className="grid min-w-0 content-start gap-3"><TrackRecord r={r} /><ChangeLog r={r} /></div>
-  <div className="grid min-w-0 content-start gap-3"><SourceCard r={r} /><Questions r={r} /></div></div>;
+/** The rest of the report in two columns that end level. Heights are estimates in pixels; the cards stretch to take up what's left. */
+export function Evidence({ r }: { r: Report }) {
+  const lines = (text: string, width: number) => text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / width)), 0);
+  const read = sources(r).length;
+  const cards = [
+    { key: "record", height: 90 + r.history.events.length * 38 + lines(r.history.note, 85) * 22, card: <TrackRecord r={r} /> },
+    { key: "changes", height: 160 + r.changes.length * 40, card: <ChangeLog r={r} /> },
+    ...(r.socials ? [{ key: "community", height: r.socials.length ? 135 + Math.ceil(r.socials.length / 2) * 95 : 95, card: <Community r={r} /> }] : []),
+    { key: "sources", height: 110 + read * 68 + (r.id > 0 ? 95 : 0), card: <SourceCard r={r} /> },
+    { key: "questions", height: r.questions.message ? 175 + lines(r.questions.message, 66) * 25 : 95, card: <Questions r={r} /> },
+  ];
+  return <div className="grid gap-3 lg:grid-cols-2">{balance(cards).map((side, i) =>
+    <div key={i} className="flex min-w-0 flex-col gap-3 [&>*]:flex-auto">{side.map(c => <Fragment key={c.key}>{c.card}</Fragment>)}</div>)}</div>;
+}
 
 /** A whole report, in the order you'd decide: verdict, answers, dates, then the evidence. */
 export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report) => void }) {
@@ -51,8 +63,7 @@ export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report
     <div id="answers" className="mt-3"><AnswerGrid r={r} /></div>
     <h2 className="sr-only">Evidence</h2>
     <div className="mt-3 grid gap-3"><Plan r={r} /><ClashTimeline r={r} />
-      <Evidence r={r} />
-      <Community r={r} /></div>
+      <Evidence r={r} /></div>
     <p className="mt-8 text-sm text-muted-foreground">Details are read automatically and can be wrong. Check the source before you decide.</p>
   </>;
 }
