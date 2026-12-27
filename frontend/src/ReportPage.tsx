@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ago, api, safe, showDay, showRange, showShort, type Report } from "./api";
+import { ago, api, safe, showDay, showRange, showShort, type Prize, type Report, type Step } from "./api";
 import { Icon } from "./Icon";
 import { sample } from "./sample";
 import { External, Shell, useSession, useTitle } from "./shared";
 
-const FACTS: [string, string][] = [["deadline", "Deadline"], ["team", "Team size"], ["fee", "Entry fee"], ["venue", "Venue"], ["dates", "Final round"], ["prize", "Prizes"], ["eligibility", "Who can enter"], ["travel", "Travel and stay"]];
+const FACTS: [string, string][] = [["deadline", "Registration closes"], ["team", "Team size"], ["fee", "Entry fee"], ["venue", "Venue"], ["dates", "Final round"], ["prize", "Prizes"], ["eligibility", "Who can enter"], ["travel", "Travel and stay"]];
 const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export function ReportPage() {
@@ -34,6 +34,33 @@ export function SamplePage() {
   return <Shell link={sample.link}><main className="wrap"><View r={sample} isSample /></main></Shell>;
 }
 
+/** A date with no time, or midnight, lasts to the end of that day. */
+const endOf = (iso: string) => { const t = +new Date(iso); return /T00:00/.test(iso) || iso.length === 10 ? t + 864e5 : t; };
+
+function Timeline({ steps, sample }: { steps: Step[]; sample?: boolean }) {
+  const now = Date.now();
+  const state = (s: Step) => {
+    const last = s.end ?? s.start, first = s.start ?? s.end;
+    if (sample || !last || !first) return "next";
+    return endOf(last) < now ? "over" : +new Date(first) <= now && s.start ? "now" : "next";
+  };
+  const label = { over: "Ended", now: "Open now", next: "" };
+  return <section className="card steps"><h2><Icon name="cal" />Timeline</h2>
+    <ol>{steps.map((s, i) => <li key={i} className={state(s)}><h3>{s.title}{label[state(s)] && <span className={"tag " + (state(s) === "now" ? "g" : "n")}>{label[state(s)]}</span>}</h3>
+      <time>{s.when || "Dates not given"}</time>{s.note && <p>{s.note}</p>}{s.by === "ai" && <small>Found by AI</small>}</li>)}</ol></section>;
+}
+
+const rupees = (n: number) => "₹" + n.toLocaleString("en-IN");
+function Prizes({ prizes, total, pool }: { prizes: Prize[]; total?: string; pool: number }) {
+  const credit = prizes.reduce((sum, p) => sum + p.credit, 0), all = prizes.reduce((sum, p) => sum + (p.amount ?? 0), 0);
+  return <section className="card prizes"><h2><Icon name="spark" />Prizes</h2>
+    <ul>{prizes.map((p, i) => <li key={i}><div><b>{p.rank}</b>{p.detail && <span>{p.detail}</span>}</div>
+      {p.amount ? <div className="sumof"><b>{rupees(p.amount)}</b>{p.credit > 0 && <span>{p.credit < p.amount ? `${rupees(p.amount - p.credit)} in cash` : "Not cash"}</span>}</div> : null}</li>)}</ul>
+    {credit > 0 && <p className="warnline">Only {rupees(all - credit)} of the {rupees(all)} is cash. The rest is credits or support.</p>}
+    {all > 0 && all < pool * 0.9 && <p className="warnline">These add up to {rupees(all)}, but the page says {rupees(pool)} in total. Ask what makes up the rest.</p>}
+    <p className="src">{total ? `Total: ${total.replace(/ \(.*/, "")}. ` : ""}{prizes.some(p => p.by === "ai") ? "Found by AI. " : ""}As listed by the organiser.</p></section>;
+}
+
 function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) => void; isSample?: boolean }) {
   const { user } = useSession();
   const go = useNavigate();
@@ -47,7 +74,7 @@ function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) =
   const today = new Date().toLocaleDateString("en-CA");
   const hiddenFee = r.mismatches.some(m => m.field === "fee" && m.a.value.startsWith("Free") && !m.b.value.startsWith("Free"));
   const flagged = (field: string) =>
-    r.mismatches.some(m => m.field === field) ? <span className="tag r">{hiddenFee && field === "fee" ? "Extra cost" : "Mismatch"}</span>
+    r.mismatches.some(m => m.early) && field === "deadline" ? <span className="tag r">Check</span> : r.mismatches.some(m => m.field === field) ? <span className="tag r">{hiddenFee && field === "fee" ? "Extra cost" : "Mismatch"}</span>
       : r.changes.some(c => c.field === field) ? <span className="tag y">Changed</span>
         : field === "dates" && clashes.some(c => c.kind !== "deadline") ? <span className="tag r">Clash</span>
           : field === "deadline" && !isSample && r.facts.deadline?.key < today ? <span className="tag y">Closed</span> : null;
@@ -92,6 +119,10 @@ function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) =
         const f = r.facts[key];
         return <div key={key}><dt>{label}{flagged(key)}</dt><dd className={f ? "" : "none"}>{f?.value ?? "Not found"}</dd>{f && <External href={safe(f.url)}><span title={f.quote}>{f.where}</span></External>}{f?.by === "ai" && <small className="ai">Found by AI{f.quote !== f.value && `: “${f.quote}”`}</small>}</div>;
       })}</dl></div>
+    {(!!r.timeline?.length || !!r.prizes?.length) && <div className="plan">
+      {!!r.timeline?.length && <Timeline steps={r.timeline} sample={isSample} />}
+      {!!r.prizes?.length && <Prizes prizes={r.prizes} total={r.facts.prize?.value} pool={Number(r.facts.prize?.key) || 0} />}
+    </div>}
     <div className="grid">
       <section className="card"><h2><Icon name="diff" />Mismatch finder{r.mismatches.length > 0 && <span className="tag r">{count(r.mismatches.length, "mismatch", "mismatches")}</span>}</h2>
         <div className="pairs">{r.mismatches.map((m, i) => <div key={i}><h3>{m.label}</h3>

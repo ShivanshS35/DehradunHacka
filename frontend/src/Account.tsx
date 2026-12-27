@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ago, api, showRange, type AlertItem, type Exam, type SavedEvent, type User } from "./api";
+import { ago, api, type AlertItem, type SavedEvent, type User } from "./api";
 import { Shell, useSession, useTitle } from "./shared";
 
-function useForm(action: () => Promise<void>) {
+export function useForm(action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(e?: FormEvent) {
@@ -14,7 +14,7 @@ function useForm(action: () => Promise<void>) {
   }
   return { busy, error, submit };
 }
-const Problem = ({ text }: { text: string }) => text ? <p className="error" role="alert">{text}</p> : null;
+export const Problem = ({ text }: { text: string }) => text ? <p className="error" role="alert">{text}</p> : null;
 
 /** Pages that need an account. */
 export function Private({ children }: { children: (user: User) => ReactNode }) {
@@ -76,34 +76,6 @@ export function Saved() {
       {e.clashes > 0 && <span className="tag r">{e.clashes} clash{e.clashes > 1 ? "es" : ""}</span>}
       {e.changes > 0 && <span className="tag y">{e.changes} change{e.changes > 1 ? "s" : ""}</span>}
       <button className="btn line" onClick={() => remove(e.id)} aria-label={`Stop tracking ${e.title}`}>Remove</button></li>)}</ul></main>;
-}
-
-export function Exams() {
-  useTitle("Exams");
-  const [rows, setRows] = useState<Exam[]>();
-  const [title, setTitle] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const load = async () => setRows(await api<Exam[]>("/exams"));
-  const add = useForm(async () => {
-    await api("/exams", "POST", { title, start, end: end || null });
-    setTitle(""); setStart(""); setEnd("");
-    await load();
-  });
-  const [error, setError] = useState("");
-  useEffect(() => { load().catch(e => setError(e.message)); }, []);
-  async function remove(id: number) {
-    try { await api(`/exams/${id}`, "DELETE"); await load(); } catch (e) { setError((e as Error).message); }
-  }
-  return <main className="wrap"><div className="ev"><h1>Your exams</h1><p>We compare these with the days you’d need to attend.</p></div>
-    <Problem text={add.error || error} />
-    <form className="examform" onSubmit={add.submit}>
-      <label className="field">Exam<input id="exam-title" required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} placeholder="Maths" /></label>
-      <label className="field">First day<input id="exam-start" type="date" required value={start} onChange={e => setStart(e.target.value)} /></label>
-      <label className="field">Last day<input id="exam-end" type="date" min={start} value={end} onChange={e => setEnd(e.target.value)} /></label>
-      <button className="btn" disabled={add.busy}>Add exam</button></form>
-    {rows?.length === 0 && <div className="empty"><h2>No exams yet</h2><p>Add your exam dates above and every report will show clashes. Leave the last day empty for a one-day exam.</p></div>}
-    <ul className="rowsx">{rows?.map(e => <li key={e.id}><div className="grow"><h2>{e.title}</h2><p>{showRange(e.start, e.end)}</p></div><button className="btn line" onClick={() => remove(e.id)} aria-label={`Remove ${e.title}`}>Remove</button></li>)}</ul></main>;
 }
 
 export function Alerts({ user }: { user: User }) {

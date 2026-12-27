@@ -2,7 +2,7 @@
 
 Paste one link. Know before you register.
 
-HackCheck reads a hackathon page and shows its key details with sources, points out later fees and details that don't match, lists the organiser's past events, checks the dates against your exams, writes the questions worth asking, and alerts you when something changes.
+HackCheck reads a hackathon page and shows its key details with sources, lays out each round and prize, points out later fees and details that don't match, lists the organiser's past events, checks the dates against your exams, writes the questions worth asking, and alerts you when something changes.
 
 ![HackCheck home page](docs/home.png)
 
@@ -43,7 +43,7 @@ cd backend && .venv/bin/python -m pytest
 ```
 
 ```bash
-cd frontend && npm run build
+cd frontend && npm test && npm run build
 ```
 
 Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend tests there. The tests erase it.
@@ -59,6 +59,9 @@ Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend 
 | `backend/app/service.py` | Saves reports, records changes, creates alerts |
 | `backend/app/main.py` | The web API, accounts and limits |
 | `frontend/src/` | The React site |
+| `frontend/src/readFile.ts` | Reads exam timetables (PDF, Excel, CSV, text, scans and photos) in the browser. Files are never uploaded |
+| `frontend/src/cleanPicture.ts` | Straightens scans and removes shadows and table lines before OCR |
+| `frontend/src/examDates.ts` | Finds exam names and dates in what was read |
 
 ## Settings
 
@@ -75,6 +78,7 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 - Sites that block automated reading, such as Devpost, can't be checked. HackCheck says so and does not try to get around it.
 - Organiser history covers Unstop only. Its public data does not say whether winners were announced.
 - On sites other than Unstop and Devfolio, details come from simple text rules, and from Gemini if it is set up, so more of them show as "Not found".
+- Reading a scan or photo can miss or misread an exam, so people confirm every date before it is added. OCR reads printed English, not handwriting. Older `.xls` files need saving as `.xlsx`.
 
 ## Put it online
 

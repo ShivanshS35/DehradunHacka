@@ -1,10 +1,11 @@
 """Everything worked out from the facts: mismatches, questions, clashes, changes, history."""
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import quote
 
 from . import fetch
-from .facts import LABELS, WATCHED, Reading
+from .facts import LABELS, WATCHED, Reading, show_moment
 from .readers import is_attendance, parse_date, unstop_json
 
 COMPARED = ("deadline", "team", "fee", "venue", "dates")
@@ -27,6 +28,8 @@ def _agree(field: str, a: str, b: str) -> bool:
     if field == "team":
         (al, ah), (bl, bh) = a.split("-"), b.split("-")
         return ah == bh and ("?" in (al, bl) or al == bl)
+    if field == "fee" and "?" in (a, b):
+        return "0" not in (a, b)
     if field == "fee":
         return a != "0" and b != "0" and all(_covered(x, a.split(",")) for x in b.split(","))
     if field == "dates":
@@ -49,7 +52,24 @@ def mismatches(main: Reading, others: list[Reading]) -> list[dict]:
                 out.append({"field": name, "label": LABELS[name],
                             "a": {"where": a.where, "value": a.value, "url": a.url, "quote": a.quote},
                             "b": {"where": b.where, "value": b.value, "url": b.url, "quote": b.quote}})
-    return out
+    return out + closes_early(main)
+
+
+def closes_early(main: Reading) -> list[dict]:
+    """The first round ending before registration does: people could sign up too late to take part."""
+    deadline = main.facts.get("deadline")
+    if main.reader != "unstop" or not deadline or len(main.timeline) < 2 or main.timeline[0]["title"] != "Registration":
+        return []
+    closes, first = parse_date(main.timeline[0]["end"]), main.timeline[1]
+    end = parse_date(first["end"])
+    if end and (end.hour, end.minute) == (0, 0):
+        end += timedelta(days=1)        # listings write midnight for "that day"
+    if not closes or not end or closes - end < timedelta(hours=1) or re.search(r"regist", first["title"], re.I):
+        return []
+    side = {"url": main.url, "quote": ""}
+    return [{"field": "deadline", "label": "First round closes early", "early": first["title"],
+             "a": {"where": "Registration closes", "value": show_moment(closes), **side},
+             "b": {"where": f"{first['title'][:60]} closes", "value": show_moment(parse_date(first["end"])), **side}}]
 
 
 ASK = {
@@ -69,7 +89,13 @@ def questions(main: Reading, found: list[dict]) -> dict:
     if "travel" in missing and main.facts.get("venue") and main.facts["venue"].key == "online":
         missing.remove("travel")
     asks = [ASK[n] for n in missing]
-    asks += [(f"Registration looks free, but the page also mentions {m['b']['value']}. " if m["a"]["value"].startswith("Free")
+    early = [m for m in found if m.get("early")]
+    found = [m for m in found if not m.get("early")]
+    asks += [f"{m['early']} closes on {m['b']['value']}, but registration stays open until {m['a']['value']}. "
+             "If we register after the first date, can we still take part?" for m in early]
+    asks += ["Registration is free, but the page says a later round is paid. How much is it, and when do we pay?"
+             if m["field"] == "fee" and m["b"]["value"].startswith("A later round") else
+             (f"Registration looks free, but the page also mentions {m['b']['value']}. " if m["a"]["value"].startswith("Free")
               else f"One place says the fee is {m['a']['value']}, another says {m['b']['value']}. ") +
              "What will we have to pay in total, and when?" if m["field"] == "fee" else
              f"The {m['label'].lower()} is {m['a']['value']} in one place and {m['b']['value']} in another. "

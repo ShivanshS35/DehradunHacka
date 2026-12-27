@@ -68,6 +68,8 @@ class Reading:
     organiser_id: str = ""
     links: list[str] = field(default_factory=list)
     socials: list[dict] = field(default_factory=list)
+    timeline: list[dict] = field(default_factory=list)     # what happens when, for showing
+    prizes: list[dict] = field(default_factory=list)       # who gets what
     reader: str = "rules"
     seen: str = ""      # fingerprint of the page text the AI model last read
 
@@ -91,6 +93,28 @@ def show_range(a: datetime | None, b: datetime | None) -> str:
     if a.year == b.year:
         return f"{a.day} {a:%b} – {b.day} {b:%b %Y}"
     return f"{a.day} {a:%b %Y} – {b.day} {b:%b %Y}"
+
+
+def show_moment(d: datetime) -> str:
+    """Midnight is how listings say "that day", so it isn't shown as a time."""
+    return f"{d.day} {d:%b %Y}" + (f", {d:%H:%M}" if (d.hour, d.minute) != (0, 0) else "")
+
+
+def step(title: str, start: datetime | None, end: datetime | None, note: str = "", by: str = "") -> dict:
+    """One entry in the timeline. `when` is in the event's own time zone."""
+    if start and end and start != end:
+        if start.date() == end.date():
+            when = f"{show_moment(start)}" + (f"–{end:%H:%M}" if (end.hour, end.minute) != (0, 0) else "")
+        else:
+            first = show_moment(start)
+            if start.year == end.year:
+                first = first.replace(f" {start.year}", "", 1)
+            when = f"{first} – {show_moment(end)}"
+    else:
+        when = show_moment(start or end) if start or end else ""
+    note = squash(note)
+    return {"title": title, "when": when, "start": start.isoformat() if start else None, "end": end.isoformat() if end else None,
+            "note": note if len(note) <= 260 else note[:260].rsplit(" ", 1)[0].rstrip(" .,;:-") + "…", "by": by}
 
 
 def show_team(low: int, high: int) -> str:

@@ -1,7 +1,8 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
-import { AccountPage, Alerts, Exams, Private, ResetPage, Saved, SignIn, VerifyPage } from "./Account";
+import { AccountPage, Alerts, Private, ResetPage, Saved, SignIn, VerifyPage } from "./Account";
+import { Exams } from "./Exams";
 import { Landing } from "./Landing";
 import { Privacy } from "./Privacy";
 import { ReportPage, SamplePage } from "./ReportPage";

@@ -2,22 +2,24 @@ export type Fact = { value: string; key: string; url: string; where: string; quo
 export type Side = { where: string; value: string; url: string; quote: string };
 export type Clash = { kind: "exam" | "event" | "deadline"; round: string; with: string; event_id?: number; start: string; end: string };
 export type Social = { kind: string; chat: boolean; name: string; link: string; where: string };
+export type Step = { title: string; when: string; start: string | null; end: string | null; note: string; by?: string };
+export type Prize = { rank: string; amount: number | null; credit: number; detail: string; by?: string };
 export type Report = {
   id: number; link: string; official_url: string; url: string; title: string; organiser: string; reader: string;
   facts: Record<string, Fact>;
   rounds: { title: string; start: string | null; end: string | null }[];
-  mismatches: { field: string; label: string; a: Side; b: Side }[];
+  mismatches: { field: string; label: string; early?: string; a: Side; b: Side }[];
   compared: { where: string; url: string }[]; compare_note: string;
   questions: { missing: string[]; message: string };
   history: { status: "ok" | "failed" | "unavailable"; note: string; found?: number; events: { title: string; ended: string; url: string; entries: number }[] };
-  socials?: Social[];
+  socials?: Social[]; timeline?: Step[]; prizes?: Prize[];
   changes: { label: string; field: string; old: string; new: string; at: string }[];
   clashes: Clash[] | null; exam_count?: number; saved: boolean; checked_at: string; first_seen: string;
 };
 export type Fest = { title: string; events: { title: string; url: string; closes: string | null; open: boolean }[] };
 export type User = { email: string; verified: boolean; unread: number; email_alerts: boolean };
 export type Exam = { id: number; title: string; start: string; end: string };
-export type SavedEvent = { id: number; title: string; organiser: string; facts: Record<string, string>; deadline: string | null; mismatches: number; clashes: number; changes: number; checked_at: string };
+export type SavedEvent = { id: number; title: string; organiser: string; facts: Record<string, string>; deadline: string | null; days: [string, string][]; mismatches: number; clashes: number; changes: number; checked_at: string };
 export type AlertItem = { id: number; read: boolean; event_id: number; title: string; label: string; old: string; new: string; at: string };
 
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {

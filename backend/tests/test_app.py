@@ -1,5 +1,6 @@
 import copy
 import json
+import time
 from datetime import timedelta
 from json import dumps
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import ai, analysis, fetch, main, service, socials
 from app.config import Settings
 from app.db import Event, SessionLocal
-from app.readers import text_facts
+from app.readers import html_text, not_cash, paid_later, prize_rows, text_facts
 
 URL = "https://unstop.com/hackathons/codesprint-1234567"
 
@@ -591,3 +592,123 @@ def test_event_group_comes_before_the_listing_sites_own(client, web):
     d = check(client, url="https://list.example.org/a")
     assert [(s["link"][-8:], s["where"]) for s in d["socials"]] == [
         ("12345678", "list.example.org"), ("ite12345", "list.example.org, site menu or footer"), ("listclub", "list.example.org")]
+
+
+# ---------- exams read from a file ----------
+
+def test_confirmed_exams_are_added_together_without_repeats(signed_in):
+    signed_in.post("/api/exams", json={"title": "Maths", "start": "2027-03-14"})
+    rows = [{"title": "maths", "start": "2027-03-14"}, {"title": "Physics", "start": "2027-03-16", "end": "2027-03-17"},
+            {"title": "Physics", "start": "2027-03-16", "end": "2027-03-17"}]
+    assert signed_in.post("/api/exams/import", json={"exams": rows}).json() == {"added": 1, "skipped": 2}
+    assert [e["title"] for e in signed_in.get("/api/exams").json()] == ["Maths", "Physics"]
+
+
+def test_one_bad_exam_adds_nothing(signed_in, client):
+    rows = [{"title": "Physics", "start": "2027-03-16"}, {"title": "Art", "start": "2027-03-16", "end": "2027-03-01"}]
+    assert signed_in.post("/api/exams/import", json={"exams": rows}).status_code == 422
+    assert signed_in.post("/api/exams/import", json={"exams": []}).status_code == 422
+    many = [{"title": f"E{i}", "start": "2027-03-16"} for i in range(100)]
+    for n, title in ((200, "a"), (200, "b"), (400, "c")):
+        assert signed_in.post("/api/exams/import", json={"exams": [e | {"title": title + e["title"]} for e in many]}).status_code == n
+    assert len(signed_in.get("/api/exams").json()) == 200
+    client.cookies.clear()
+    assert client.post("/api/exams/import", json={"exams": rows[:1]}).status_code == 401
+
+
+def test_saved_events_give_the_days_for_the_calendar(signed_in):
+    signed_in.put(f"/api/saved/{check(signed_in)['id']}")
+    assert signed_in.get("/api/saved").json()[0]["days"] == [["2027-03-13", "2027-03-14"]]
+
+
+# ---------- timeline and prizes ----------
+
+def test_timeline_shows_registration_and_every_round(client, web):
+    web["listing"]["rounds"][0]["details"][0]["display_text"] = "<p>Submit a PPT \U0001F447 https://example.com/x</p>"
+    web["listing"]["regnRequirements"]["start_regn_dt"] = "2027-01-20T10:00:00+05:30"
+    got = [(s["title"], s["when"], s["note"]) for s in check(client)["timeline"]]
+    assert got == [("Registration", "20 Jan, 10:00 – 10 Mar 2027, 23:59", ""),
+                   ("Idea round", "1 Feb – 10 Mar 2027", "Submit a PPT."),
+                   ("Final", "13 Mar, 09:00 – 14 Mar 2027, 18:00", "")]
+
+
+@pytest.mark.parametrize("ends,flagged", [("2027-03-09T18:59:00+05:30", True), ("2027-03-10T00:00:00+05:30", False),
+                                          ("2027-03-10T23:59:00+05:30", False), ("2027-03-20T00:00:00+05:30", False)])
+def test_first_round_closing_before_registration(client, web, ends, flagged):
+    web["listing"]["rounds"][0]["details"][0]["end_date"] = ends
+    d = check(client)
+    assert any(m.get("early") == "Idea round" for m in d["mismatches"]) is flagged
+    assert ("can we still take part" in d["questions"]["message"]) is flagged
+
+
+def test_prizes_are_split_and_credits_are_not_cash(client, web):
+    web["listing"]["prizes"] = [
+        {"rank": "Winner", "cash": 50000, "others": " Rs 25000 + 25000 Ai credit + goodies "}, {"rank": "2", "cash": 30000, "others": ""},
+        {"rank": "Participants", "certificate": 1}]
+    d = check(client)
+    assert [(p["rank"], p["amount"], p["credit"]) for p in d["prizes"]] == [("Winner", 50000, 25000), ("2nd prize", 30000, 0), ("Participants", None, 0)]
+    assert d["prizes"][2]["detail"] == "Certificate" and d["facts"]["prize"]["value"] == "₹80,000 (₹55,000 in cash)"
+
+
+@pytest.mark.parametrize("total,note,credit", [
+    (50000, "Rs 25000 + 25000 Ai credit + goodies", 25000), (2000000, "Upto 20 Lakhs Incubation Support", 2000000),
+    (10000, "₹10,000 cash prize and goodies", 0), (10000, "Trophy, goodies and certificates", 0), (5000, "Top 10 get vouchers", 0),
+    (5000, "Vouchers worth 90000 credits", 0)])
+def test_not_cash(total, note, credit):
+    assert not_cash(total, note) == credit
+
+
+@pytest.mark.parametrize("text,rows", [
+    ("1st Prize: ₹25,000\n2nd Prize: ₹15,000\n3rd Prize: ₹10,000", [("1st Prize", 25000), ("2nd Prize", 15000), ("3rd Prize", 10000)]),
+    ("Cash Prizes: ₹10,000 (1st) · ₹5,000 (2nd) · ₹3,000 (3rd)", [("1st prize", 10000), ("2nd prize", 5000), ("3rd prize", 3000)]),
+    ("Winner - ₹12,000\nRunner up - ₹8,000", [("Winner", 12000), ("Runner up", 8000)]),
+    ("₹10,000 for first place, ₹5,000 for second place", [("First place", 10000), ("Second place", 5000)]),
+    ("Prize pool ₹1,00,000 for winners", []), ("First 50 teams pay ₹200. Second batch pays ₹300.", []),
+])
+def test_prize_rows(text, rows):
+    assert [(r["rank"], r["amount"]) for r in prize_rows(text)] == rows
+
+
+@pytest.mark.parametrize("text,paid", [
+    ("eligible for this round and 2nd round will be paid for offline round", True), ("The final round is paid.", True),
+    ("Registration fee will be announced later", True), ("Winners of the final round will be paid ₹5,000 prize money", False),
+    ("The second round is free", False), ("Selected interns in the final round will be paid a stipend", False), ("No registration fee will be charged", False)])
+def test_paid_later(text, paid):
+    assert bool(paid_later(text, "u", "w")) is paid
+
+
+def test_paid_later_round_is_an_extra_cost(client, web):
+    web["listing"]["details"] = "<p>Second round will be paid.</p>"
+    d = check(client)
+    assert [(m["field"], m["b"]["value"]) for m in d["mismatches"]] == [("fee", "A later round is paid, amount not given")]
+    assert "How much is it" in d["questions"]["message"]
+
+
+def test_ai_steps_and_prizes_need_the_pages_words(client, gemini, web):
+    web["pages"][SITE] += "<p>Round 1: idea pitch on 8 March</p><p>Demo day 21 March</p><p>Gold ₹90,000, Silver ₹60,000</p>"
+    web["pages"][SITE] += "<p>Registration opens 1 February</p>"
+    gemini["said"]["steps"] = [
+        {"title": "Registration opens", "start": "2027-02-01", "quote": "Registration opens 1 February"},
+        {"title": "Round 1", "start": "2027-03-08", "quote": "Round 1: idea pitch on 8 March"}, {"title": "Demo day", "start": "2027-03-21", "quote": "Demo day 21 March"},
+        {"title": "Results", "start": "2027-03-25", "quote": "Results on 25 March"}, {"title": "Demo day two", "start": "2027-03-22", "quote": "Demo day 21 March"}]
+    gemini["said"]["prizes"] = [{"rank": "Gold", "amount": 90000, "quote": "Gold ₹90,000"}, {"rank": "Silver", "amount": 60000, "quote": "Silver ₹60,000"},
+                                {"rank": "Bronze", "amount": 30000, "quote": "Silver ₹60,000"}]
+    for _ in range(2):          # the second read reuses the first answer
+        d = check(client, url=SITE)
+        assert [s["title"] for s in d["timeline"]] == ["Registration opens", "Round 1", "Demo day", "Event days"]
+        assert d["timeline"][0]["when"] == "1 Feb – 5 Mar 2027"
+        assert [(p["rank"], p["amount"], p["by"]) for p in d["prizes"]] == [("Gold", 90000, "ai"), ("Silver", 60000, "ai")]
+    assert len(gemini["sent"]) == 1
+
+
+def test_endless_words_do_not_hang_the_reader():
+    start = time.monotonic()
+    for junk in ("1" * 300_000, "1," * 150_000, "a" * 300_000):
+        text_facts(ai.clean(html_text(f"<p>{junk}</p>")), "u", "w", own_site=True)
+    assert time.monotonic() - start < 5
+
+
+def test_long_travel_text_ends_on_a_word():
+    text = "Overnight accommodation and resting spaces will be provided on campus for out-of-station participants during the whole duration of the hackathon and after it"
+    value = text_facts(text, "u", "w")["travel"].value
+    assert len(value) <= 140 and value.endswith("…") and text[len(value) - 1] == " "
