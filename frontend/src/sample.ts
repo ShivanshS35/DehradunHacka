@@ -1,13 +1,13 @@
 import type { Report } from "./api";
 
-const f = (value: string, where = "Event listing") => ({ value, key: value, url: "", where, quote: "" });
+const f = (value: string, key = value) => ({ value, key, url: "", where: "Event listing", quote: "" });
 
 export const sample: Report = {
   id: 0, link: "https://example.com/events/codesprint-demo", official_url: "", url: "", title: "CodeSprint Demo 2027", organiser: "Sample Tech Club", reader: "sample",
-  facts: { deadline: f("10 Mar 2027"), team: f("2–4"), fee: f("Free"), venue: f("Pune"), dates: f("13–14 Mar 2027"), prize: f("₹50,000"), eligibility: f("College students") },
-  rounds: [],
-  mismatches: [{ field: "team", label: "Team size", a: { where: "Listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
-  compared: [], compare_note: "",
+  facts: { deadline: f("10 Mar 2027", "2027-03-10"), team: f("2–4"), fee: f("Free"), venue: f("Pune"), dates: f("13–14 Mar 2027", "2027-03-13/2027-03-14"), prize: f("₹50,000"), eligibility: f("College students") },
+  rounds: [{ title: "Final round", start: "2027-03-13", end: "2027-03-14" }],
+  mismatches: [{ field: "team", label: "Team size", a: { where: "Event listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
+  compared: [{ where: "Organiser’s website", url: "" }], compare_note: "",
   questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\nThank you!" },
   timeline: [
     { title: "Registration", when: "1 Feb – 10 Mar 2027", start: "2027-02-01", end: "2027-03-10", note: "" },

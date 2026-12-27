@@ -1,0 +1,131 @@
+/* The hero: a report that rises out of the search bar, with its findings springing out beside it. */
+
+/* Liquid glass. Every browser gets the blur, the tint and the lit rim.
+   Chrome and Edge also bend what's behind the edge (see lib/liquid.ts, which sets backdrop-filter itself). */
+.glass {
+  --glass-tint: rgb(16 26 46 / 0.42);
+  --glass-rim: rgb(255 255 255 / 0.5);
+  background:
+    linear-gradient(150deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.03) 42%, rgb(255 255 255 / 0.09)),
+    var(--glass-tint);
+  -webkit-backdrop-filter: blur(10px) saturate(1.6);
+  backdrop-filter: blur(10px) saturate(1.6);
+  box-shadow:
+    inset 0 6px 10px -6px var(--glass-rim),
+    inset 0 -8px 12px -8px rgb(255 255 255 / 0.28),
+    inset 0 0 20px rgb(255 255 255 / 0.08),
+    0 18px 40px rgb(5 10 22 / 0.4);
+}
+/* Light catches a curved edge on two opposite corners, not evenly all the way round. */
+.glass::before {
+  content: ""; position: absolute; inset: 0; padding: 1.25px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.12) 28%, rgb(255 255 255 / 0.05) 62%, rgb(255 255 255 / 0.6));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* Clear white glass, for dark text over the sun. */
+.glass-light {
+  --glass-tint: rgb(255 250 241 / 0.6);
+  --glass-rim: rgb(255 255 255 / 0.95);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05) 45%, rgb(255 255 255 / 0.25)),
+    var(--glass-tint);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--navy-raised); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .glass-light { background: #fff; }
+}
+
+.hero { position: relative; overflow: hidden; background: var(--navy); }
+.hero-stage { --px: 0; --py: 0; position: relative; height: 336px; margin-top: 18px; }
+/* Hides the card until it clears the search bar. The cut runs behind the bar, so you see it through the glass. */
+.hero-rise { position: absolute; inset: 0 -50vw; clip-path: inset(-300px 0 -56px 0); pointer-events: none; }
+.hero-rise > * { pointer-events: auto; }
+.hero-glow { position: absolute; border-radius: 50%; pointer-events: none; }
+.hero-glow-a { left: calc(50% - 760px); top: -90px; width: 560px; height: 460px; background: radial-gradient(closest-side, rgb(76 108 176 / 0.24), transparent); }
+.hero-glow-b { left: calc(50% + 190px); top: -110px; width: 600px; height: 480px; background: radial-gradient(closest-side, rgb(76 108 176 / 0.24), transparent); }
+.hero-sun { position: absolute; left: calc(50% - 340px); top: 10px; width: 680px; height: 680px; border-radius: 50%; background: linear-gradient(#f0a844, #c8701f 48%); animation: sun-rise 900ms var(--ease-smooth-out) backwards; }
+.hero-fade { position: absolute; inset: calc(100% - 65px) -50vw auto; height: 270px; background: linear-gradient(rgb(16 26 46 / 0), #101a2e 62%); pointer-events: none; }
+
+.hero-card { position: absolute; left: calc(50% - 196px); top: 26px; z-index: 1; width: 392px; height: 350px; overflow: hidden; border-radius: 36px; color: var(--navy); animation: card-rise 1000ms var(--spring) 250ms backwards; }
+.hero-count { animation: t-pop 550ms var(--motion-ease-pop) 950ms backwards; }
+
+/* A settling spring, so the overshoot reads as weight. The cubic is for browsers without linear(). */
+.hero { --spring: cubic-bezier(0.34, 1.36, 0.64, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  .hero { --spring: linear(0, 0.045 4%, 0.16 8%, 0.47 16.5%, 0.76 25%, 0.93 32%, 1.03 40%, 1.058 47%, 1.05 54%, 1.014 66%, 0.997 77%, 0.996 86%, 1); }
+}
+
+/* Each side card starts tucked behind the report (--fx, --fy) and springs out to its place.
+   After that it leans a little with the pointer: transform is the entrance, translate is the lean. */
+.hero-chip {
+  position: absolute; width: 288px; padding: 15px 20px 16px 30px; border-radius: 44px; color: #fff;
+  translate: calc(var(--px) * var(--lean) * 1px) calc(var(--py) * var(--lean) * 1px);
+  transition: translate 500ms var(--ease-smooth-out), scale var(--motion-hover-out) var(--ease-smooth-out);
+  animation: chip-out 950ms var(--spring) calc(800ms + var(--i) * 110ms) backwards;
+}
+@media (hover: hover) { .hero-chip:hover { scale: 1.035; } }
+.hero-chip .tag { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; white-space: nowrap; animation: t-pop 500ms var(--motion-ease-pop) calc(1250ms + var(--i) * 110ms) backwards; }
+.hero-c1 { left: calc(50% - 557px); top: 30px; --fx: 390px; --fy: 130px; --turn: 8deg; --lean: 10; --i: 0; }
+.hero-c2 { left: calc(50% + 262px); top: 6px; --fx: -380px; --fy: 150px; --turn: -8deg; --lean: 14; --i: 1; }
+.hero-c3 { left: calc(50% - 496px); top: 182px; --fx: 330px; --fy: 20px; --turn: 6deg; --lean: 16; --i: 2; }
+.hero-c4 { left: calc(50% + 310px); top: 160px; --fx: -430px; --fy: 30px; --turn: -6deg; --lean: 9; --i: 3; }
+
+@keyframes sun-rise { from { transform: translateY(240px) scale(0.86); opacity: 0; } }
+@keyframes card-rise { from { transform: translateY(372px) scale(0.94); } }
+@keyframes chip-out { 0% { transform: translate(var(--fx), var(--fy)) rotate(var(--turn)) scale(0.55); opacity: 0; } 22% { opacity: 1; } }
+
+@media (width < 1180px) {
+  .hero-chip { width: 232px; padding: 14px 16px 15px 24px; }
+  .hero-chip .chip-value { font-size: 1.0625rem; }
+  .hero-c1, .hero-c3 { left: calc(50vw + 8px); }
+  .hero-c2, .hero-c4 { left: auto; right: calc(50vw + 8px); }
+}
+@media (width < 900px) {
+  .hero-chip { display: none; }
+  .hero-stage { height: 290px; }
+  .hero-card { left: calc(50% - min(165px, 50vw - 24px)); top: 14px; width: min(330px, 100vw - 48px); }
+  .hero-sun { left: calc(50% - 240px); top: -6px; width: 480px; height: 480px; }
+  /* Less glass to look through on a small screen, so the words come first. */
+  .glass-light { --glass-tint: rgb(255 250 241 / 0.8); }
+}
+
+/* The three versions of one event, scattered. */
+.pile { position: relative; height: 400px; max-width: 400px; }
+.pile > div { position: absolute; width: min(300px, 84%); padding: 20px 22px; border-radius: 18px; box-shadow: 0 14px 34px rgb(16 26 46 / 0.14); }
+.pile > div:nth-child(1) { left: 0; top: 14px; rotate: -5deg; background: #fff; }
+.pile > div:nth-child(2) { right: 0; top: 128px; rotate: 4deg; background: var(--navy); color: #fff; }
+.pile > div:nth-child(3) { left: 14px; top: 250px; rotate: -2deg; background: var(--amber); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-sun, .hero-card, .hero-count, .hero-chip, .hero-chip .tag { animation: none; }
+  .hero-chip { translate: none; scale: none !important; transition: none; }
+}
+
+/* The amber edge and halo of the search bar. The edge is drawn over the glass, so it stays crisp. */
+.hero-ask { box-shadow: 0 0 0 7px rgb(240 168 68 / 0.15); transition: box-shadow var(--motion-hover-out) ease; }
+.hero-ask::after { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--amber); border-radius: inherit; pointer-events: none; }
+.hero-ask:has(input:focus) { box-shadow: 0 0 0 7px rgb(240 168 68 / 0.38); }
+.hero-ask.has-error::after { border-color: var(--critical); }
+.hero-ask .glass { --glass-tint: rgb(27 40 67 / 0.5); }
+
+/* The bar at the bottom changes with what's under it: clear and light over the page, dark over navy. */
+.dock-glass {
+  background: linear-gradient(175deg, rgb(255 255 255 / 0.45), transparent 45%, rgb(255 255 255 / 0.2)), var(--dock-tint);
+  --dock-tint: rgb(240 238 233 / 0.42);
+  box-shadow:
+    inset 0 5px 8px -5px #fff, inset 0 -3px 5px -2px #fff, inset 0 -10px 16px -8px rgb(16 26 46 / 0.16), inset 0 0 12px rgb(16 26 46 / 0.07),
+    0 0 0 0.75px rgb(16 26 46 / 0.16), 0 2px 6px rgb(16 26 46 / 0.08), 0 16px 36px rgb(16 26 46 / 0.2);
+  outline: 2px solid transparent; outline-offset: 2px; transition: outline-color var(--motion-hover-out) ease;
+}
+.on-navy .dock-glass {
+  background: linear-gradient(170deg, rgb(255 255 255 / 0.16), transparent 45%), var(--dock-tint);
+  --dock-tint: rgb(16 26 46 / 0.62);
+  box-shadow: inset 0 6px 10px -6px rgb(255 255 255 / 0.5), inset 0 -8px 12px -8px rgb(255 255 255 / 0.28), 0 16px 36px rgb(5 10 22 / 0.45);
+}
+.dock-glass:has(input:focus) { outline-color: var(--ring); }
+
+@media (width < 40rem) {
+  .hero-ask .glass { --glass-tint: rgb(27 40 67 / 0.74); }
+  .hero-rise { clip-path: inset(-300px 0 -76px 0); }
+}

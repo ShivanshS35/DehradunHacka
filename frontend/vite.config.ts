@@ -1,5 +1,6 @@
 import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
@@ -28,6 +29,7 @@ const reader: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), reader],
+  plugins: [react(), tailwindcss(), reader],
+  resolve: { alias: { "@": join(import.meta.dirname, "src") } },
   server: { port: 5173, strictPort: true, proxy: { "/api": "http://127.0.0.1:8000" } },
 });

@@ -1,0 +1,122 @@
+/* HackCheck design tokens: navy, amber and cream.
+   Amber is the brand and the main button. Green, amber-brown and red text always means a finding:
+   "checked", "doesn't match" and "problem". */
+:root {
+  color-scheme: light;
+
+  /* Brand */
+  --navy: #101a2e;
+  --navy-raised: #1b2843;
+  --amber: #f0a844;
+
+  /* Surfaces: white cards on cream */
+  --background: #f6f3ec;
+  --card: #ffffff;
+  --raised: #f1ecdf;
+
+  /* Type */
+  --foreground: #101a2e;
+  --soft: #3b4861;
+  --muted-foreground: #4a5872;
+
+  /* Soft edges, and the 3 to 1 edge that form controls need */
+  --border: #e2dccd;
+  --border-strong: #cfc6b2;
+  --input: #8b8471;
+  --ring: #101a2e;
+
+  /* Findings */
+  --verified: #246a4c;
+  --mismatch: #9a4e0b;
+  --critical: #b23a2e;
+  --verified-tint: #e8f4ee;
+  --mismatch-tint: #fff1d6;
+  --critical-tint: #fbeae6;
+  --verified-line: #bcdccb;
+  --mismatch-line: #efcf94;
+  --critical-line: #ecbfb7;
+
+  /* shadcn/ui names, so its components drop straight in */
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--amber);
+  --primary-hover: #f7bb64;
+  --primary-foreground: var(--navy);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--raised);
+  --accent: var(--raised);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--critical);
+}
+
+/* The same names on navy: the hero, the top bar, the bar at the bottom and the footer. */
+.on-navy {
+  color-scheme: dark;
+  color: #ffffff;
+  --background: #101a2e;
+  --card: #1b2843;
+  --card-foreground: #ffffff;
+  --raised: #26355a;
+  --foreground: #ffffff;
+  --soft: #c9d1e0;
+  --muted-foreground: #b3bdd0;
+  --border: #33415c;
+  --border-strong: #46577a;
+  --input: #6b7c9e;
+  --ring: #f0a844;
+  --mismatch: #f0a844;
+  --critical: #ffa79c;
+  --critical-tint: #3b2433;
+  --critical-line: #7d4450;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-raised: var(--raised);
+  --color-soft: var(--soft);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-navy: var(--navy);
+  --color-navy-raised: var(--navy-raised);
+  --color-amber: var(--amber);
+  --color-white: #ffffff;
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-verified: var(--verified);
+  --color-verified-tint: var(--verified-tint);
+  --color-verified-line: var(--verified-line);
+  --color-mismatch: var(--mismatch);
+  --color-mismatch-tint: var(--mismatch-tint);
+  --color-mismatch-line: var(--mismatch-line);
+  --color-critical: var(--critical);
+  --color-critical-tint: var(--critical-tint);
+  --color-critical-line: var(--critical-line);
+
+  --font-sans: "Figtree", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Gabarito", "Arial Rounded MT Bold", Arial, sans-serif;
+
+  /* The bigger the surface, the bigger the corner */
+  --radius-tag: 99px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+}

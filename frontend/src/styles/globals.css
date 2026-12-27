@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "./motion-tokens.css";
+@import "./tokens.css";
+@import "./motion.css";
+@import "./hero.css";
+
+@layer base {
+  * { border-color: var(--border); }
+  html { scroll-behavior: smooth; scroll-padding-top: 6rem; -webkit-text-size-adjust: 100%; }
+  /* The header is two rows tall on a phone. */
+  @media (width < 40rem) { html { scroll-padding-top: 8.5rem; } }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  :focus:not(:focus-visible) { outline: none; }
+  ::selection { background: var(--amber); color: var(--navy); }
+  s { text-decoration-thickness: 1px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+}
+
+/* Headlines: round and heavy. */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+/* Dates, sizes and amounts line up digit for digit. */
+@utility data {
+  font-variant-numeric: tabular-nums;
+}
+@utility wrap {
+  width: 100%;
+  max-width: 77.5rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+/* Diagonal lines mark an overlap, so it never depends on colour alone. */
+@utility hatch {
+  background-image: repeating-linear-gradient(135deg, var(--critical-line) 0 1.5px, transparent 1.5px 7px);
+}
+@utility link-line {
+  padding-block: 4px; /* inline, so it only grows the tap area: at least 24px, without moving the line */
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--motion-hover-out) ease;
+  @media (hover: hover) { &:hover { text-decoration-color: currentColor; } }
+}
