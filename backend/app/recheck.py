@@ -1,7 +1,7 @@
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal, create_tables
 from .service import recheck_saved
 
 if __name__ == "__main__":
-    Base.metadata.create_all(engine)
+    create_tables()
     with SessionLocal() as db:
         print(recheck_saved(db))

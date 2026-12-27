@@ -3,7 +3,9 @@ import json
 import os
 import tempfile
 
-os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mkdtemp() + "/test.db"
+# Set TEST_DATABASE_URL to run the same tests on an empty Postgres database.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or "sqlite:///" + tempfile.mkdtemp() + "/test.db"
+os.environ["CRON_SECRET"] = "test-secret"
 os.environ["RECHECK_HOURS"] = "0"
 os.environ["SMTP_HOST"] = ""
 
@@ -54,7 +56,6 @@ def web(monkeypatch):
 @pytest.fixture
 def client(web):
     db.Base.metadata.drop_all(db.engine)
-    main._hits.clear()
     with TestClient(main.app, headers={"x-hackcheck": "1"}) as c:
         yield c
 

@@ -1,0 +1,16 @@
+# Upload only the app.
+/*
+!/backend
+!/frontend
+!/vercel.json
+.venv
+.env
+.env.*
+node_modules
+dist
+*.db
+__pycache__
+.pytest_cache
+backend/tests
+backend/requirements-local.txt
+.vercel

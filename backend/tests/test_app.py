@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import fetch, main, service
+from app.config import Settings
 from app.db import Event, SessionLocal
 from app.readers import text_facts
 
@@ -89,7 +90,7 @@ def test_missing_fact_is_not_a_change_and_does_not_hide_the_next_one(signed_in, 
 def test_one_failure_does_not_stop_the_others(signed_in, monkeypatch):
     signed_in.put(f"/api/saved/{check(signed_in)['id']}")
     monkeypatch.setattr(service, "build", lambda *a: 1 / 0)
-    assert recheck() == {"checked": 0, "changed": 0, "failed": 1}
+    assert recheck() == {"checked": 0, "changed": 0, "failed": 1, "left": 0}
 
 
 def test_exam_clash_counts_only_days_you_attend(signed_in):
@@ -169,6 +170,56 @@ def test_email_links(signed_in, monkeypatch):
     signed_in.post("/api/forgot", json={"email": "a@example.com"})
     assert signed_in.post("/api/reset", json={"token": token(), "password": "brand new one"}).status_code == 200
     assert signed_in.post("/api/login", json={"email": "a@example.com", "password": "long enough"}).status_code == 401
+
+
+def test_limits_restart_after_the_window(client, monkeypatch):
+    bad = {"email": "a@example.com", "password": "wrong password"}
+    for _ in range(11):
+        last = client.post("/api/login", json=bad).status_code
+    assert last == 429
+    later = main.time.time() + 601
+    monkeypatch.setattr(main.time, "time", lambda: later)
+    assert client.post("/api/login", json=bad).status_code == 401
+
+
+def test_cron_needs_its_secret(signed_in, web):
+    signed_in.put(f"/api/saved/{check(signed_in)['id']}")
+    web["listing"]["region"] = "offline"
+    assert signed_in.get("/api/cron/recheck").status_code == 401
+    assert signed_in.get("/api/cron/recheck", headers={"authorization": "Bearer nope"}).status_code == 401
+    assert signed_in.get("/api/cron/recheck", headers={"authorization": "Bearer test-secret"}).json()["changed"] == 1
+    assert signed_in.get("/api/me").json()["unread"] == 1
+
+
+def test_recheck_stops_when_time_runs_out(signed_in):
+    signed_in.put(f"/api/saved/{check(signed_in)['id']}")
+    with SessionLocal() as db:
+        assert service.recheck_saved(db, seconds=-1) == {"checked": 0, "changed": 0, "failed": 0, "left": 1}
+
+
+def test_forwarded_address_is_only_trusted_when_told(client, monkeypatch):
+    def last_code(n):
+        return [client.post("/api/forgot", json={"email": "a@example.com"}, headers={"x-forwarded-for": f"9.9.9.{i}"}).status_code
+                for i in range(n)][-1]
+    monkeypatch.setattr(main.settings, "trust_proxy", True)
+    assert last_code(7) == 503
+    monkeypatch.setattr(main.settings, "trust_proxy", False)
+    assert last_code(7) == 429
+
+
+def test_settings_on_vercel():
+    hosted = Settings(vercel=True, database_url="postgres://u:p@h/d", VERCEL_PROJECT_PRODUCTION_URL="site.example", _env_file=None)
+    assert hosted.database_url == "postgresql+psycopg://u:p@h/d"
+    assert (hosted.secure_cookies, hosted.trust_proxy, hosted.browser_enabled, hosted.recheck_hours) == (True, True, False, 0)
+    with pytest.raises(ValueError, match="DATABASE_URL is missing"):
+        Settings(vercel=True, database_url="sqlite:///x.db", _env_file=None)
+
+
+def test_longest_link_can_be_stored(client, web):
+    url = "https://long.example.org/" + "a" * 1170
+    web["pages"][url] = "<p>Venue: Pune</p>"
+    assert client.post("/api/check", json={"url": url, "official_url": url}).status_code == 200
+    assert client.post("/api/check", json={"url": url + "a" * 40}).status_code == 422
 
 
 def test_other_sites_cannot_post(client):

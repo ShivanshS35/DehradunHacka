@@ -1,20 +1,21 @@
+import hashlib
+import hmac
 import logging
 import re
 import threading
 import time
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 
 from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import analysis, auth, fetch, mail, service
 from .config import settings
-from .db import Alert, Base, Change, Event, Exam, Saved, SessionLocal, Snapshot, User, engine
+from .db import Alert, Change, Event, Exam, RateLimit, Saved, SessionLocal, Snapshot, User, create_tables
 
 log = logging.getLogger("hackcheck")
 COOKIE = "hackcheck_session"
@@ -31,7 +32,7 @@ def _timer(stop: threading.Event):
 
 @asynccontextmanager
 async def lifespan(_):
-    Base.metadata.create_all(engine)
+    create_tables()
     stop = threading.Event()
     if settings.recheck_hours > 0:
         threading.Thread(target=_timer, args=(stop,), daemon=True).start()
@@ -68,32 +69,31 @@ def need_user(user: User | None = Depends(maybe_user)) -> User:
     return user
 
 
-_hits: dict[str, deque] = defaultdict(deque)
-_hits_lock = threading.Lock()
-
-
-def limit(key: str, most: int, seconds: int):
-    t = time.monotonic()
-    with _hits_lock:
-        if len(_hits) > 20_000:
-            _hits.clear()
-        q = _hits[key]
-        while q and t - q[0] > seconds:
-            q.popleft()
-        if len(q) >= most:
-            raise HTTPException(429, "That's a lot of tries. Please wait a few minutes.")
-        q.append(t)
+def limit(db: Session, key: str, most: int, seconds: int):
+    """Allow `most` tries per window. One statement, so copies of the app can't race each other."""
+    t = int(time.time())
+    count = db.execute(text("""
+        INSERT INTO rate_limits (key, count, resets_at) VALUES (:key, 1, :resets)
+        ON CONFLICT (key) DO UPDATE SET
+            count = CASE WHEN rate_limits.resets_at <= :now THEN 1 ELSE rate_limits.count + 1 END,
+            resets_at = CASE WHEN rate_limits.resets_at <= :now THEN :resets ELSE rate_limits.resets_at END
+        RETURNING count"""), {"key": hashlib.sha256(key.encode()).hexdigest(), "now": t, "resets": t + seconds}).scalar_one()
+    db.commit()
+    if count > most:
+        raise HTTPException(429, "That's a lot of tries. Please wait a few minutes.")
 
 
 def ip(request: Request) -> str:
+    if settings.trust_proxy and (forwarded := request.headers.get("x-forwarded-for")):
+        return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "?"
 
 
 # ---------- checking links ----------
 
 class CheckIn(BaseModel):
-    url: str = Field(min_length=4, max_length=2000)
-    official_url: str = Field("", max_length=2000)
+    url: str = Field(min_length=4, max_length=1200)
+    official_url: str = Field("", max_length=1200)
 
 
 def stamp(d: datetime) -> str:
@@ -133,7 +133,7 @@ def need_event(event_id: int, db: Session = Depends(get_db)) -> Event:
 
 @app.post("/api/check")
 def check(body: CheckIn, request: Request, user=Depends(maybe_user), db: Session = Depends(get_db)):
-    limit(f"check:{ip(request)}", 20, 600)
+    limit(db, f"check:{ip(request)}", 20, 600)
     try:
         return report(db, service.check(db, body.url, body.official_url), user)
     except fetch.FetchError as e:
@@ -155,7 +155,7 @@ class Credentials(BaseModel):
     @classmethod
     def tidy(cls, v: str) -> str:
         v = v.strip().lower()
-        if not re.fullmatch(r"[^@\s<>,;\"]+@[^@\s<>,;\"]+\.[^@\s<>,;\"]{2,}", v):
+        if not re.fullmatch(r"[^@\s\x00-\x1f<>,;\"]+@[^@\s\x00-\x1f<>,;\"]+\.[^@\s\x00-\x1f<>,;\"]{2,}", v):
             raise ValueError("Please enter a valid email address.")
         return v
 
@@ -193,7 +193,7 @@ def send_verify(db: Session, user: User, background: BackgroundTasks):
 
 @app.post("/api/signup")
 def signup(body: Credentials, request: Request, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
-    limit(f"signup:{ip(request)}", 10, 3600)
+    limit(db, f"signup:{ip(request)}", 10, 3600)
     user = User(email=body.email, password=auth.hash_password(body.password))
     db.add(user)
     try:
@@ -206,8 +206,8 @@ def signup(body: Credentials, request: Request, response: Response, background: 
 
 @app.post("/api/login")
 def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
-    limit(f"login:{ip(request)}", 30, 600)
-    limit(f"login:{body.email}", 10, 600)
+    limit(db, f"login:{ip(request)}", 30, 600)
+    limit(db, f"login:{body.email}", 10, 600)
     user = db.scalars(select(User).where(User.email == body.email)).first()
     if not auth.password_ok(user, body.password):
         raise HTTPException(401, "That email and password don't match.")
@@ -229,7 +229,7 @@ def get_me(user=Depends(maybe_user), db: Session = Depends(get_db)):
 
 @app.delete("/api/me")
 def delete_me(body: Credentials, response: Response, user: User = Depends(need_user), db: Session = Depends(get_db)):
-    limit(f"login:{user.email}", 10, 600)
+    limit(db, f"login:{user.email}", 10, 600)
     if body.email != user.email or not auth.password_ok(user, body.password):
         raise HTTPException(401, "That password isn't right.")
     db.delete(user)
@@ -251,7 +251,7 @@ def verify(body: TokenIn, db: Session = Depends(get_db)):
 
 @app.post("/api/verify/send")
 def verify_again(background: BackgroundTasks, user: User = Depends(need_user), db: Session = Depends(get_db)):
-    limit(f"verify:{user.id}", 3, 3600)
+    limit(db, f"verify:{user.id}", 3, 3600)
     if not user.verified:
         send_verify(db, user, background)
     return {"ok": True}
@@ -259,7 +259,7 @@ def verify_again(background: BackgroundTasks, user: User = Depends(need_user), d
 
 @app.post("/api/forgot")
 def forgot(body: EmailOnly, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
-    limit(f"forgot:{ip(request)}", 5, 3600)
+    limit(db, f"forgot:{ip(request)}", 5, 3600)
     if not mail.enabled():
         raise HTTPException(503, "Password reset by email isn't set up on this site yet.")
     user = db.scalars(select(User).where(User.email == body.email.strip().lower())).first()
@@ -324,7 +324,7 @@ class ExamIn(BaseModel):
 
     @model_validator(mode="after")
     def order(self):
-        self.title = self.title.strip()
+        self.title = "".join(c for c in self.title if c.isprintable()).strip()
         self.end = self.end or self.start
         if not self.title:
             raise ValueError("Please name the exam.")
@@ -376,6 +376,20 @@ def read_alerts(user: User = Depends(need_user), db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+@app.get("/api/cron/recheck")
+def cron_recheck(request: Request, db: Session = Depends(get_db)):
+    """Called once a day by the host's scheduler, which sends CRON_SECRET."""
+    sent = request.headers.get("authorization", "")
+    if not settings.cron_secret or not hmac.compare_digest(sent.encode(), f"Bearer {settings.cron_secret}".encode()):
+        raise HTTPException(401, "Not allowed.")
+    db.execute(delete(RateLimit).where(RateLimit.resets_at < int(time.time())))
+    db.commit()
+    done = service.recheck_saved(db, seconds=220)
+    log.info("re-check: %s", done)
+    return done
+
+
 @app.get("/api/health")
-def health():
+def health(db: Session = Depends(get_db)):
+    db.execute(select(1))
     return {"ok": True}

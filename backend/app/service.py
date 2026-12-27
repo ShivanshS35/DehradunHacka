@@ -1,8 +1,9 @@
 """Checks a link, stores what was found, and records changes and alerts."""
 import logging
+import time
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -96,10 +97,20 @@ def check(db: Session, url: str, official_url: str = "") -> Event:
     return event
 
 
-def recheck_saved(db: Session) -> dict:
-    """Re-read every event someone has saved. Run on a timer or with python -m app.recheck."""
-    done = {"checked": 0, "changed": 0, "failed": 0}
-    for event_id in db.scalars(select(Saved.event_id).distinct()).all():
+def recheck_saved(db: Session, seconds: float = float("inf")) -> dict:
+    """Re-read every event someone has saved, longest-unchecked first.
+
+    Runs on a timer, from a scheduler, or with python -m app.recheck. When time runs out, the
+    rest are left for the next run.
+    """
+    done = {"checked": 0, "changed": 0, "failed": 0, "left": 0}
+    stop = time.monotonic() + seconds
+    waiting = db.scalars(select(Event.id).join(Snapshot).where(Event.id.in_(select(Saved.event_id)))
+                         .group_by(Event.id).order_by(func.max(Snapshot.last_seen))).all()
+    for n, event_id in enumerate(waiting):
+        if time.monotonic() > stop:
+            done["left"] = len(waiting) - n
+            break
         event = db.get(Event, event_id)
         try:
             changes = store(db, event, build(event.url, event.official_url))

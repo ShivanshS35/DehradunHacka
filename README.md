@@ -13,7 +13,7 @@ You need Python 3.12 or newer and Node 22 or newer.
 First time only:
 
 ```bash
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/playwright install chromium --only-shell
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-local.txt && .venv/bin/playwright install chromium --only-shell
 ```
 
 ```bash
@@ -42,6 +42,8 @@ cd backend && .venv/bin/python -m pytest
 cd frontend && npm run build
 ```
 
+Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend tests there. The tests erase it.
+
 ## Where things are
 
 | File | What it does |
@@ -68,9 +70,45 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 - Organiser history covers Unstop only. Its public data does not say whether winners were announced.
 - On sites other than Unstop and Devfolio, details come from simple text rules, so more of them show as "Not found".
 
-## Before putting it online
+## Put it online
 
-- Host the backend somewhere that can run a browser, with one worker process (the timer and rate limits live in memory).
-- Serve the site and `/api` from the same address, for example with a Vercel rewrite to the backend.
-- Set `SECURE_COOKIES=true`, `SITE_URL` and `DATABASE_URL`.
-- Make sure the backend sees each visitor's real IP address through the proxy (uvicorn's `--forwarded-allow-ips`), or all visitors will share one rate limit.
+The whole app runs in one Vercel project, set up in `vercel.json`: the React site, and the Python backend under `/api`. The database is PostgreSQL from Neon. Both have free plans.
+
+1. Sign in and connect this folder to the Vercel project:
+
+   ```bash
+   npx vercel login
+   ```
+
+   ```bash
+   npx vercel link
+   ```
+
+2. In the Vercel project, open **Storage**, add **Neon**, and pick the **Singapore** region (the backend runs there too). This sets `DATABASE_URL` for you. Tables are created on first start.
+
+3. Add a random secret, which lets only Vercel start the daily re-check:
+
+   ```bash
+   openssl rand -hex 24 | npx vercel env add CRON_SECRET production
+   ```
+
+4. Try a private preview, then go live:
+
+   ```bash
+   npx vercel deploy
+   ```
+
+   ```bash
+   npx vercel deploy --prod
+   ```
+
+To undo a release, open **Deployments** in Vercel and roll back to an earlier one.
+
+What is different online:
+
+- Saved events are re-checked **once a day**, because Vercel's free plan allows no more than that. The run starts between 1:00 and 2:00 UTC and stops after about 4 minutes. Events it didn't reach go first the next day.
+- Pages that only work with a full browser can't be read. Unstop and Devfolio don't need one.
+- Secure cookies, visitor addresses and the site address are set up automatically. For a custom domain, set `SITE_URL`.
+- Email alerts need the `SMTP_` settings and `MAIL_FROM`, added as environment variables in Vercel.
+
+To use another host instead, set `DATABASE_URL`, `SITE_URL`, `SECURE_COOKIES=true` and `CRON_SECRET`. Set `TRUST_PROXY=true` only if that host overwrites the `X-Forwarded-For` header.

@@ -58,6 +58,8 @@ def clean_url(raw: str) -> str:
         raise FetchError("That doesn't look like a web link.")
     if parts.username or parts.password or port not in (None, 80, 443):
         raise FetchError("That kind of link isn't supported.")
+    if len(raw.encode()) > 1200:
+        raise FetchError("That link is too long.")
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
              if not k.lower().startswith("utm_") and k.lower() not in ("fbclid", "gclid", "lb", "ref")]
     return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path or "/", urlencode(query), ""))

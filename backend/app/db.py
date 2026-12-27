@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint, create_engine, event
+from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import settings
@@ -92,10 +92,30 @@ class Exam(Base):
     end: Mapped[date]
 
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+class RateLimit(Base):
+    """Shared by every running copy of the app. Keys are hashed, so no addresses are stored."""
+    __tablename__ = "rate_limits"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    count: Mapped[int]
+    resets_at: Mapped[int] = mapped_column(index=True)
+
+
+_postgres = settings.database_url.startswith("postgresql")
+engine = create_engine(
+    settings.database_url, pool_pre_ping=True, pool_recycle=240,
+    # Hosted Postgres often sits behind a pooler, where prepared statements can go missing.
+    connect_args={"prepare_threshold": None, "connect_timeout": 15} if _postgres else {})
 if engine.dialect.name == "sqlite":
     @event.listens_for(engine, "connect")
     def _foreign_keys(conn, _):
         conn.execute("PRAGMA foreign_keys=ON")
+
+
+def create_tables() -> None:
+    with engine.begin() as conn:
+        if _postgres:       # several copies can start together: let one create the tables
+            conn.execute(text("SELECT pg_advisory_xact_lock(724001)"))
+        Base.metadata.create_all(conn)
+
 
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
