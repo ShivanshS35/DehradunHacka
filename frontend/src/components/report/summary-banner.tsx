@@ -27,8 +27,8 @@ export function SummaryBanner({ r }: { r: Report }) {
   const Mark = v.level === "clear" ? CircleCheck : v.level === "unknown" ? CircleHelp : TriangleAlert;
   const pills = all ? v.findings : v.findings.slice(0, SHOWN);
   const rest = v.findings.length - pills.length;
-  const pill = "t-press inline-flex min-h-11 max-w-full items-center gap-2 rounded-control border bg-background px-3 py-1.5 text-left text-[0.9375rem] hover:border-foreground";
-  return <section aria-label="Summary" className={cn("t-enter rounded-card border p-5 sm:p-6", LOOK[v.tone])}>
+  const pill = "t-press neu-key inline-flex min-h-11 max-w-full items-center gap-2 rounded-control border bg-background px-3 py-1.5 text-left text-[0.9375rem] hover:border-foreground";
+  return <section aria-label="Summary" className={cn("t-enter neu rounded-card border p-5 sm:p-6", LOOK[v.tone])}>
     <p className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-[1.375rem] font-bold sm:text-[1.75rem]", INK[v.tone])}>
       <span className="inline-flex items-center gap-2.5"><Mark className="size-6 shrink-0" aria-hidden />{v.headline}</span>
       <span aria-hidden className="max-sm:hidden">•</span>

@@ -8,8 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        outline: "border border-input bg-transparent text-foreground hover:border-foreground hover:bg-raised",
+        default: "neu-key neu-amber bg-primary text-primary-foreground hover:bg-primary-hover",
+        outline: "neu-key border border-input bg-transparent text-foreground hover:border-foreground hover:bg-raised",
         ghost: "text-soft hover:bg-raised hover:text-foreground",
         destructive: "border border-critical text-critical hover:bg-critical-tint",
         link: "h-auto! px-0! font-medium text-foreground link-line",

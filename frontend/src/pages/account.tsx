@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { ago, api, type AlertItem, type SavedEvent, type User } from "../api";
 import { Empty, Notice, Problem } from "@/components/notice";
 import { PageHead, Shell } from "@/components/shell";
+import { backTo } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -32,15 +33,15 @@ export const Row = ({ children, className }: { children: ReactNode; className?: 
 const rowLink = "rounded-md text-lg leading-snug font-semibold wrap-anywhere link-line decoration-transparent";
 /** A small page with one thing to do. */
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) =>
-  <div className="mx-auto grid max-w-md gap-5 rounded-card border bg-card p-6 sm:mt-6 sm:p-8"><h1 className="display text-4xl">{title}</h1>{children}</div>;
+  <div className="mx-auto grid max-w-md gap-5 neu rounded-card border bg-card p-6 sm:mt-6 sm:p-8"><h1 className="display text-4xl">{title}</h1>{children}</div>;
 
 /** Pages that need an account. */
-export function Private({ children }: { children: (user: User) => ReactNode }) {
+export function Private({ children, bare }: { children: (user: User) => ReactNode; bare?: boolean }) {
   const { user } = useSession();
   const at = useLocation();
-  if (user === undefined) return <Shell><Loading /></Shell>;
+  if (user === undefined) return <Shell bare={bare}><Loading /></Shell>;
   if (!user) return <Navigate to="/signin" state={{ from: at.pathname }} replace />;
-  return <Shell>{children(user)}</Shell>;
+  return <Shell bare={bare}>{children(user)}</Shell>;
 }
 
 export function SignIn() {
@@ -59,7 +60,7 @@ export function SignIn() {
   const change = (to: typeof mode) => { setMode(to); setSent(false); f.clear(); };
   if (user) return <Navigate to={from} replace />;
   const text = { login: ["Sign in", "Sign in"], signup: ["Create your account", "Create account"], forgot: ["Reset your password", "Email me a link"] }[mode];
-  return <Shell><Panel title={text[0]}>
+  return <Shell bare><Panel title={text[0]}>
     {mode !== "forgot" && <p className="-mt-2 text-soft">Save events, add your exams, and get alerts when details change.</p>}
     <Problem text={f.error} />
     {sent ? <Notice>If that email has an account, a reset link is on its way.</Notice> :
@@ -90,7 +91,7 @@ export function Saved() {
   return <><PageHead title="Saved events" /><Problem text={error} className="mb-6" />
     {!rows && !error && <Loading />}
     {rows?.length === 0 && <Empty title="Nothing saved yet">Check a link, then press Track changes. We’ll re-check it and alert you if something moves.</Empty>}
-    <Rows>{rows?.map(e => <Row key={e.id}><div className="min-w-0 flex-1 basis-72"><h2><Link className={rowLink} to={`/report/${e.id}`}>{e.title}</Link></h2>
+    <Rows>{rows?.map(e => <Row key={e.id}><div className="min-w-0 flex-1 basis-72"><h2><Link className={rowLink} to={`/report/${e.id}`} state={backTo("/saved", "Back to saved events")}>{e.title}</Link></h2>
       <p className="mt-1 flex flex-wrap gap-x-5 text-[0.9375rem] text-soft">
         {e.deadline && e.deadline < today ? <span className="text-critical">Registration closed</span> : e.facts.deadline && <span>Register by <span className="data">{e.facts.deadline}</span></span>}
         {e.facts.venue && <span>{e.facts.venue}</span>}{e.facts.fee && <span>{e.facts.fee}</span>}</p>
@@ -117,7 +118,7 @@ export function Alerts({ user }: { user: User }) {
     {!rows && !error && <Loading />}
     {rows?.length === 0 && <Empty title="No changes so far">When a tracked event changes its deadline, fee, venue, team size, dates or prizes, it shows up here.</Empty>}
     <Rows>{rows?.map(a => <Row key={a.id}><div className="min-w-0 flex-1 basis-72">
-      <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1"><Link className={rowLink} to={`/report/${a.event_id}`}>{a.title}</Link>{!a.read && <Badge tone="mismatch">New</Badge>}</h2>
+      <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1"><Link className={rowLink} to={`/report/${a.event_id}`} state={backTo("/alerts", "Back to alerts")}>{a.title}</Link>{!a.read && <Badge tone="mismatch">New</Badge>}</h2>
       <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[0.9375rem] wrap-anywhere"><span className="text-soft">{a.label}</span><s className="text-muted-foreground"><span className="sr-only">was </span>{a.old}</s><ArrowRight className="size-3.5 shrink-0 text-mismatch" aria-hidden /><span className="font-medium"><span className="sr-only">now </span>{a.new}</span></p></div>
       <p className="text-sm text-muted-foreground">{ago(a.at)}</p></Row>)}</Rows></>;
 }
@@ -153,7 +154,7 @@ export function VerifyPage() {
   const [token] = useState(() => location.hash.slice(1));
   const { refresh } = useSession();
   const f = useForm(async () => { await api("/verify", "POST", { token }); setState("done"); await refresh(); });
-  return <Shell><Panel title="Confirm your email"><Problem text={f.error} />
+  return <Shell bare><Panel title="Confirm your email"><Problem text={f.error} />
     {state ? <Notice>Done. You’ll get alerts by email.</Notice> : <Button onClick={() => f.submit()} disabled={f.busy}>Confirm email</Button>}</Panel></Shell>;
 }
 
@@ -164,7 +165,7 @@ export function ResetPage() {
   const { refresh } = useSession();
   const go = useNavigate();
   const f = useForm(async () => { await api("/reset", "POST", { token, password }); await refresh(); go("/saved"); });
-  return <Shell><Panel title="Choose a new password"><Problem text={f.error} /><form onSubmit={f.submit} className="grid gap-4">
+  return <Shell bare><Panel title="Choose a new password"><Problem text={f.error} /><form onSubmit={f.submit} className="grid gap-4">
     <Field label="New password" hint="At least 8 characters"><Input id="new-password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></Field>
     <Button disabled={f.busy}>Save password</Button></form></Panel></Shell>;
 }

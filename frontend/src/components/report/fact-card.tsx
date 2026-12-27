@@ -42,7 +42,7 @@ export function FactCard({ r, field, label, icon: Icon, i = 0, className }: Prop
   if (agrees) badges.push(<span key="v" title="No mismatch" className="text-verified"><CircleCheck className="size-[1.125rem]" aria-hidden /><span className="sr-only">No mismatch</span></span>);
 
   const long = (f?.value.length ?? 0) > (mono ? 22 : 34);
-  return <Card id={`answer-${field}`} aria-label={label} style={{ "--i": i } as CSSProperties}
+  return <Card data-cursor={wrong.length ? undefined : clash || closed ? "clash" : agrees ? "match" : undefined} id={`answer-${field}`} aria-label={label} style={{ "--i": i } as CSSProperties}
     className={cn("t-enter t-card", !wrong.length ? "hover:border-border-strong" : costs ? "border-critical-line hover:border-critical" : "border-mismatch-line hover:border-mismatch", "p-4 sm:p-4", className)}>
     <CardHeader className={cn("gap-x-2 gap-y-1", wrong.length ? "mb-3" : "mb-1.5")}><CardTitle><Icon aria-hidden />{label}</CardTitle>
       {badges.length > 0 && <div className="t-pop flex flex-wrap gap-1.5">{badges}</div>}</CardHeader>

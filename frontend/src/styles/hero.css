@@ -51,35 +51,34 @@
 .hero-count { animation: t-pop 550ms var(--motion-ease-pop) 950ms backwards; }
 
 /* A settling spring, so the overshoot reads as weight. The cubic is for browsers without linear(). */
-.hero { --spring: cubic-bezier(0.34, 1.36, 0.64, 1); }
+.hero, .pile { --spring: cubic-bezier(0.34, 1.36, 0.64, 1); }
 @supports (transition-timing-function: linear(0, 1)) {
-  .hero { --spring: linear(0, 0.045 4%, 0.16 8%, 0.47 16.5%, 0.76 25%, 0.93 32%, 1.03 40%, 1.058 47%, 1.05 54%, 1.014 66%, 0.997 77%, 0.996 86%, 1); }
+  .hero, .pile { --spring: linear(0, 0.045 4%, 0.16 8%, 0.47 16.5%, 0.76 25%, 0.93 32%, 1.03 40%, 1.058 47%, 1.05 54%, 1.014 66%, 0.997 77%, 0.996 86%, 1); }
 }
 
 /* Each side card starts tucked behind the report (--fx, --fy) and springs out to its place.
    After that it leans a little with the pointer: transform is the entrance, translate is the lean. */
 .hero-chip {
-  position: absolute; width: 288px; padding: 15px 20px 16px 30px; border-radius: 44px; color: #fff;
+  --w: 288px; position: absolute; width: var(--w); padding: 15px 20px 16px 30px; border-radius: 44px; color: #fff;
   translate: calc(var(--px) * var(--lean) * 1px) calc(var(--py) * var(--lean) * 1px);
   transition: translate 500ms var(--ease-smooth-out), scale var(--motion-hover-out) var(--ease-smooth-out);
   animation: chip-out 950ms var(--spring) calc(800ms + var(--i) * 110ms) backwards;
 }
 @media (hover: hover) { .hero-chip:hover { scale: 1.035; } }
 .hero-chip .tag { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; white-space: nowrap; animation: t-pop 500ms var(--motion-ease-pop) calc(1250ms + var(--i) * 110ms) backwards; }
-.hero-c1 { left: calc(50% - 557px); top: 30px; --fx: 390px; --fy: 130px; --turn: 8deg; --lean: 10; --i: 0; }
-.hero-c2 { left: calc(50% + 262px); top: 6px; --fx: -380px; --fy: 150px; --turn: -8deg; --lean: 14; --i: 1; }
-.hero-c3 { left: calc(50% - 496px); top: 182px; --fx: 330px; --fy: 20px; --turn: 6deg; --lean: 16; --i: 2; }
-.hero-c4 { left: calc(50% + 310px); top: 160px; --fx: -430px; --fy: 30px; --turn: -6deg; --lean: 9; --i: 3; }
+/* Their places are measured from the report. On a narrower screen they slide in towards it, never off the edge. */
+.hero-c1 { left: max(calc(50% - 557px), calc(50% - 50vw + 16px)); top: 30px; --fx: 390px; --fy: 130px; --turn: 8deg; --lean: 10; --i: 0; }
+.hero-c2 { left: min(calc(50% + 262px), calc(50% + 50vw - 16px - var(--w))); top: 6px; --fx: -380px; --fy: 150px; --turn: -8deg; --lean: 14; --i: 1; }
+.hero-c3 { left: max(calc(50% - 496px), calc(50% - 50vw + 16px)); top: 182px; --fx: 330px; --fy: 20px; --turn: 6deg; --lean: 16; --i: 2; }
+.hero-c4 { left: min(calc(50% + 310px), calc(50% + 50vw - 16px - var(--w))); top: 160px; --fx: -430px; --fy: 30px; --turn: -6deg; --lean: 9; --i: 3; }
 
 @keyframes sun-rise { from { transform: translateY(240px) scale(0.86); opacity: 0; } }
 @keyframes card-rise { from { transform: translateY(372px) scale(0.94); } }
 @keyframes chip-out { 0% { transform: translate(var(--fx), var(--fy)) rotate(var(--turn)) scale(0.55); opacity: 0; } 22% { opacity: 1; } }
 
-@media (width < 1180px) {
-  .hero-chip { width: 232px; padding: 14px 16px 15px 24px; }
+@media (width < 1040px) {
+  .hero-chip { --w: 232px; padding: 14px 16px 15px 24px; }
   .hero-chip .chip-value { font-size: 1.0625rem; }
-  .hero-c1, .hero-c3 { left: calc(50vw + 8px); }
-  .hero-c2, .hero-c4 { left: auto; right: calc(50vw + 8px); }
 }
 @media (width < 900px) {
   .hero-chip { display: none; }
@@ -90,16 +89,30 @@
   .glass-light { --glass-tint: rgb(255 250 241 / 0.8); }
 }
 
+/* Coming back to the start page: everything is already in place. */
+.is-still :is(.hero-sun, .hero-card, .hero-count, .hero-chip, .tag) { animation: none; }
+
 /* The three versions of one event, scattered. */
 .pile { position: relative; height: 400px; max-width: 400px; }
-.pile > div { position: absolute; width: min(300px, 84%); padding: 20px 22px; border-radius: 18px; box-shadow: 0 14px 34px rgb(16 26 46 / 0.14); }
-.pile > div:nth-child(1) { left: 0; top: 14px; rotate: -5deg; background: #fff; }
-.pile > div:nth-child(2) { right: 0; top: 128px; rotate: 4deg; background: var(--navy); color: #fff; }
-.pile > div:nth-child(3) { left: 14px; top: 250px; rotate: -2deg; background: var(--amber); }
+/* They land one at a time, each saying something different. --x, --y and --spin are where a card is thrown from. */
+.pile > div {
+  position: absolute; width: min(300px, 84%); padding: 20px 22px; border-radius: 18px; box-shadow: 0 14px 34px rgb(16 26 46 / 0.14);
+  rotate: var(--lie); transition: rotate 350ms var(--ease-smooth-out), scale 350ms var(--ease-smooth-out), box-shadow 350ms ease;
+  animation: pile-land 850ms var(--spring) calc(100ms + var(--n) * 220ms) backwards;
+}
+/* Out of view they wait off the page, so they land again each time you reach them. */
+.pile[data-seen="false"] > div { animation: none; opacity: 0; }
+.pile > div:nth-child(1) { left: 0; top: 14px; background: #fff; --lie: -5deg; --n: 0; --x: -70px; --y: -60px; --spin: -14deg; }
+.pile > div:nth-child(2) { right: 0; top: 128px; background: var(--navy); color: #fff; --lie: 4deg; --n: 1; --x: 80px; --y: -50px; --spin: 14deg; }
+.pile > div:nth-child(3) { left: 14px; top: 250px; background: var(--amber); --lie: -2deg; --n: 2; --x: -40px; --y: 80px; --spin: -10deg; }
+/* Pick one up to read it. */
+@media (hover: hover) { .pile > div:hover { rotate: 0deg; scale: 1.03; z-index: 1; box-shadow: 0 22px 46px rgb(16 26 46 / 0.2); } }
+@keyframes pile-land { 0% { transform: translate(var(--x), var(--y)) rotate(var(--spin)) scale(1.12); opacity: 0; } 25% { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-sun, .hero-card, .hero-count, .hero-chip, .hero-chip .tag { animation: none; }
   .hero-chip { translate: none; scale: none !important; transition: none; }
+  .pile > div, .pile[data-seen="false"] > div { animation: none; transition: none; opacity: 1; }
 }
 
 /* The amber edge and halo of the search bar. The edge is drawn over the glass, so it stays crisp. */

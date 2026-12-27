@@ -5,6 +5,7 @@ import { Problem } from "@/components/notice";
 import { ReportSkeleton } from "@/components/report/report-skeleton";
 import { ReportView } from "@/components/report/report-view";
 import { PageHead, Shell } from "@/components/shell";
+import { BackLink } from "@/components/site-header";
 import { useTitle } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { sample } from "../sample";
@@ -25,6 +26,7 @@ export function ReportPage() {
   }, [id, key, user?.email]);
   useTitle(report?.title ?? "Report");
   return <Shell link={report?.link} official={report?.official_url}>
+    <BackLink />
     {error && !report && <PageHead title="Report not available" />}<Problem text={error} className="mb-6" />
     {!report && !error && <ReportSkeleton />}
     {report && <ReportView key={report.id} r={report} setReport={setReport} />}
@@ -33,5 +35,5 @@ export function ReportPage() {
 
 export function SamplePage() {
   useTitle("Sample report");
-  return <Shell><ReportView r={sample} /></Shell>;
+  return <Shell><BackLink /><ReportView r={sample} /></Shell>;
 }

@@ -58,7 +58,7 @@ export function ClashTimeline({ r, bare }: { r: Report; bare?: boolean }) {
   const t = timeline(r);
   const clashes = r.clashes ?? [];
   const hard = clashes.filter(isHard).length;
-  return <Card id="clashes" aria-label="Clash checker" className="t-enter">
+  return <Card data-cursor={hard ? "clash" : undefined} id="clashes" aria-label="Clash checker" className="t-enter">
     <CardHeader className={cn(!t && "mb-2")}><CardTitle><CalendarX2 aria-hidden />Clash checker</CardTitle>
       {clashes.length > 0 ? <Badge tone={hard ? "critical" : "mismatch"}><TriangleAlert aria-hidden />{count(clashes.length, "clash", "clashes")}</Badge>
         : r.clashes && !!r.exam_count && !!t && <Badge tone="verified"><CircleCheck aria-hidden />No clashes</Badge>}</CardHeader>

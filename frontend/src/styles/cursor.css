@@ -1,0 +1,33 @@
+/* The HackCheck cursor. The page's own cursor is hidden only while this one is really showing. */
+html[data-cursor-on], html[data-cursor-on] * { cursor: none !important; }
+.cursor { position: fixed; inset: 0; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity 120ms ease; --c: var(--amber); --size: 22px; }
+.cursor[data-awake]:not([data-state="native"]) { opacity: 1; }
+.cursor-at { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+
+/* The pointer: amber, with a navy edge and a light one, so it shows on cream, navy and amber alike. */
+.cursor-tip { position: absolute; left: -3px; top: -1px; width: 22px; height: 24px; overflow: visible; transform-origin: 3px 1px; transition: scale 160ms var(--ease-smooth-out), rotate 260ms var(--ease-bounce); filter: drop-shadow(0 0 0.75px #fff) drop-shadow(0 2px 3px rgb(16 26 46 / 0.35)); }
+.cursor-tip path { fill: var(--amber); stroke: var(--navy); stroke-width: 1.9; stroke-linejoin: round; }
+.cursor[data-state="click"] .cursor-tip { rotate: -12deg; }
+.cursor[data-down] .cursor-tip { scale: 0.84; }
+
+/* The lens: small and quiet at rest, and it opens when it has something to say. */
+.cursor-lens {
+  position: absolute; left: calc(var(--size) / -2); top: calc(var(--size) / -2); width: var(--size); height: var(--size); display: grid; place-items: center; border-radius: 50%;
+  border: 1.75px solid var(--c); background: color-mix(in srgb, var(--c) 0%, transparent); box-shadow: 0 0 0 0.75px rgb(16 26 46 / 0.45), inset 0 0 0 0.75px rgb(255 255 255 / 0.5);
+  transition: width 260ms var(--ease-bounce), height 260ms var(--ease-bounce), left 260ms var(--ease-bounce), top 260ms var(--ease-bounce), translate 260ms var(--ease-smooth-out), border-color 160ms ease, background-color 160ms ease, scale 140ms ease;
+}
+.cursor[data-down] .cursor-lens { scale: 0.86; }
+.cursor-lens svg { width: 62%; overflow: visible; }
+.cursor-lens path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 260ms var(--ease-smooth-out) 60ms, opacity 60ms ease; }
+.cursor-lens .c-late { transition-delay: 160ms, 100ms; }
+/* With an answer to show, it steps aside so it never covers what you're pointing at. */
+.cursor:is([data-state="click"], [data-state="match"], [data-state="mismatch"], [data-state="clash"], [data-state="drag"]) .cursor-lens { --size: 34px; translate: 23px 25px; background: var(--c); box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85), 0 5px 14px rgb(16 26 46 / 0.32), inset 0 2px 3px rgb(255 255 255 / 0.4); }
+.cursor[data-state="click"] { --c: var(--amber); }
+.cursor[data-state="click"] path { stroke: var(--navy); }
+.cursor[data-state="match"] { --c: #23835a; }
+.cursor[data-state="mismatch"] { --c: #b45a0c; }
+.cursor[data-state="clash"] { --c: #b23a2e; }
+.cursor[data-state="drag"] { --c: #1b2843; }
+.cursor[data-state="click"] .c-click, .cursor[data-state="match"] .c-match, .cursor[data-state="mismatch"] .c-mismatch, .cursor[data-state="clash"] .c-clash, .cursor[data-state="drag"] .c-drag { stroke-dashoffset: 0; opacity: 1; }
+
+.cursor-pulse { position: absolute; width: 58px; height: 58px; border-radius: 50%; border: 2.5px solid var(--amber); box-shadow: 0 0 0 0.75px rgb(16 26 46 / 0.35); opacity: 0; transform: translate(-50%, -50%); }

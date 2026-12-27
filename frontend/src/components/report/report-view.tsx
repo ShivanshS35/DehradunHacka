@@ -49,7 +49,7 @@ export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report
   }
 
   return <>
-    {isSample && <Notice className="mb-6">This is a sample with made-up data. Paste a real link above to check an event.</Notice>}
+    {isSample && <Notice className="mb-6">This is a sample with made-up data. Paste a real link in the bar below to check an event.</Notice>}
     <Problem text={error} className="mb-6" />
     <div className="mb-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
       <div className="min-w-0 max-w-[46rem] flex-1 basis-80"><h1 className="display text-4xl wrap-break-word sm:text-5xl">{r.title}</h1>{r.organiser && <p className="mt-3 text-lg text-soft">by {r.organiser}</p>}</div>

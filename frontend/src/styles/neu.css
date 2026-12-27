@@ -1,0 +1,27 @@
+/* Soft surfaces. Light comes from the top left: a raised thing has a bright edge there and a shade opposite,
+   and something you fill in or read from is pressed the other way.
+   The shadows only add depth. Every control keeps a real edge and every colour keeps its contrast without them. */
+:root {
+  --neu-light: rgb(255 255 255 / 0.95);
+  --neu-shade: rgb(122 104 66 / 0.2);
+  --neu-up: -6px -6px 14px var(--neu-light), 7px 7px 18px var(--neu-shade);
+  --neu-key: -3px -3px 7px var(--neu-light), 3px 3px 8px var(--neu-shade), inset 1px 1px 0 rgb(255 255 255 / 0.45);
+  --neu-in: inset 3px 3px 7px var(--neu-shade), inset -3px -3px 7px var(--neu-light);
+}
+/* Navy and glass have their own depth, so the hero, the top bar and the link bar stay as they are. */
+.on-navy, .glass { --neu-up: 0 0 #0000; --neu-key: 0 0 #0000; --neu-in: 0 0 #0000; }
+.on-amber {
+  --neu-key: -3px -3px 8px rgb(255 211 138 / 0.75), 4px 4px 10px rgb(140 84 12 / 0.4), inset 1px 1px 0 rgb(255 255 255 / 0.14);
+  --neu-in: inset 3px 3px 7px rgb(0 0 0 / 0.4), inset -2px -2px 6px rgb(255 255 255 / 0.1);
+}
+
+@layer components {
+  .neu { box-shadow: var(--neu-up); }
+  .neu-in { box-shadow: var(--neu-in); }
+  .neu-key { box-shadow: var(--neu-key); }
+  /* Pressing a key pushes it in. One that is switched on stays in. */
+  .neu-key:active:not(:disabled), .neu-key[aria-pressed="true"] { box-shadow: var(--neu-in); }
+  /* Amber sinks into a deeper amber, not into white. */
+  .neu-amber:active:not(:disabled), .neu-amber[aria-pressed="true"] { box-shadow: inset 2px 2px 6px rgb(126 74 8 / 0.5), inset -2px -2px 5px rgb(255 214 145 / 0.65); }
+  .neu-navy { box-shadow: -5px -5px 12px rgb(58 82 132 / 0.34), 6px 6px 14px rgb(3 7 16 / 0.65), inset 1px 1px 2px rgb(255 255 255 / 0.12); }
+}
