@@ -67,6 +67,7 @@ class Reading:
     rounds: list[Round] = field(default_factory=list)
     organiser_id: str = ""
     links: list[str] = field(default_factory=list)
+    socials: list[dict] = field(default_factory=list)
     reader: str = "rules"
     seen: str = ""      # fingerprint of the page text the AI model last read
 

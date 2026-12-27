@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ai, analysis, fetch, main, service
+from app import ai, analysis, fetch, main, service, socials
 from app.config import Settings
 from app.db import Event, SessionLocal
 from app.readers import text_facts
@@ -532,3 +532,62 @@ def test_fest_link_offers_its_events(client, web, monkeypatch):
     assert "whole college fest" in check(client, official_url=link)["compare_note"]
     fest["opportunities"] = []
     assert client.post("/api/check", json={"url": link}).status_code == 422
+
+
+# ---------- community and social links ----------
+
+@pytest.mark.parametrize("link,shown", [
+    ("https://discord.gg/9BpjC2TxeK", ("Discord", "https://discord.gg/9BpjC2TxeK")),
+    ("https://discord.com/invite/abc123?utm=1", ("Discord", "https://discord.com/invite/abc123")),
+    ("https://chat.whatsapp.com/I6Tjfb6vfgDAngbbjI3Xiy?s=cl&amp;p=a", ("WhatsApp", "https://chat.whatsapp.com/I6Tjfb6vfgDAngbbjI3Xiy")),
+    ("https://t.me/+AbCdEf123", ("Telegram", "https://t.me/+AbCdEf123")),
+    ("https://www.instagram.com/some.club/?hl=en", ("Instagram", "https://instagram.com/some.club")),
+    ("https://twitter.com/someclub", ("X", "https://twitter.com/someclub")),
+    ("https://www.facebook.com/profile.php?id=615&x=1", ("Facebook", "https://facebook.com/profile.php?id=615")),
+    ("https://wa.me/919800000000", None),                              # someone's phone number
+    ("https://www.linkedin.com/in/some-student/", None),               # someone's own profile
+    ("https://twitter.com/intent/tweet?text=hi", None),
+    ("https://www.facebook.com/sharer/sharer.php?u=x", None),
+    ("https://t.me/share/url?url=x", None),
+    ("https://www.instagram.com/p/Cxyz/", None),
+    ("https://discord.com/channels/1/2", None),
+    ("https://discord.gg.evil.com/9BpjC2TxeK", None),
+    ("https://evil.com/https://discord.gg/abc", None),
+    ("https://user:pw@evil.com/discord.gg", None),
+    ("https://instagram.com", None),
+])
+def test_which_links_are_shown(link, shown):
+    got = [(r["kind"], r["link"]) for r in socials.find([f'<a href="{link}">x</a>'], "u", "w")]
+    assert got == ([shown] if shown else [])
+
+
+def test_event_site_shows_its_own_profiles_not_the_team(client, web):
+    web["pages"]["https://hackfoo.in/"] = "<title>HackFoo 2027</title><p>Registration deadline: 7 March 2027</p>" + "".join(
+        f'<a href="{u}">x</a>' for u in ("https://instagram.com/riya_01", "https://instagram.com/hackfoo_2027", "https://instagram.com/dev.p",
+                                       "https://www.linkedin.com/in/riya", "https://chat.whatsapp.com/C0jcG6eJ9kx1afpPby0YbJ"))
+    d = check(client, url="https://hackfoo.in/")
+    assert [(s["kind"], s["name"]) for s in d["socials"]] == [("WhatsApp", "Invite link"), ("Instagram", "@hackfoo_2027")]
+    assert d["socials"][0]["where"] == "hackfoo.in" and d["changes"] == []
+
+
+def test_unstop_and_second_site_links_are_combined(client, web):
+    web["listing"]["details"] += '<p>Join <a href="https://discord.gg/abc123">us</a></p>'
+    web["listing"]["organisation"]["social_links"] = [{"link": "https://www.linkedin.com/company/sample/"}, {"link": None}, "odd"]
+    web["pages"]["https://club.example.org/x"] = "<p>Team size: 2-4</p><p>Same place: https://discord.gg/abc123</p><a href='https://t.me/sampleclub'>t</a>"
+    d = check(client, official_url="https://club.example.org/x")
+    assert [(s["kind"], s["where"]) for s in d["socials"]] == [
+        ("Discord", "Unstop description"), ("Telegram", "club.example.org"), ("LinkedIn", "Organiser on Unstop")]
+
+
+def test_no_links_is_an_empty_list(client):
+    assert check(client)["socials"] == []
+
+
+def test_event_group_comes_before_the_listing_sites_own(client, web):
+    web["pages"]["https://list.example.org/a"] = (
+        "<nav><a href='https://chat.whatsapp.com/SITEsitesite12345'>w</a></nav><p>Team size: 2-4</p>"
+        "<p>Registration deadline: 7 March 2027</p><a href='https://chat.whatsapp.com/EVENTevent12345678'>join</a>"
+        "<script type='application/ld+json'>{\"@type\": \"Organization\", \"sameAs\": [\"https://www.instagram.com/listclub\"]}</script>")
+    d = check(client, url="https://list.example.org/a")
+    assert [(s["link"][-8:], s["where"]) for s in d["socials"]] == [
+        ("12345678", "list.example.org"), ("ite12345", "list.example.org, site menu or footer"), ("listclub", "list.example.org")]

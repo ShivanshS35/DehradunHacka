@@ -9,6 +9,10 @@ export const sample: Report = {
   mismatches: [{ field: "team", label: "Team size", a: { where: "Listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
   compared: [], compare_note: "",
   questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\nThank you!" },
+  socials: [
+    { kind: "Discord", chat: true, name: "Invite link", link: "", where: "Event listing" },
+    { kind: "WhatsApp", chat: true, name: "Invite link", link: "", where: "Event listing" },
+    { kind: "Instagram", chat: false, name: "@codesprintdemo", link: "", where: "Organiser’s website" }],
   history: { status: "ok", note: "Sample data.", found: 3, events: [{ title: "CodeSprint 2026", ended: "2026-03-15", url: "", entries: 0 }, { title: "Web Jam 2025", ended: "2025-09-07", url: "", entries: 0 }, { title: "CodeSprint 2025", ended: "2025-03-16", url: "", entries: 0 }] },
   changes: [{ label: "Venue", field: "venue", old: "Online", new: "Pune", at: "2027-02-21T09:00:00Z" }],
   clashes: [{ kind: "exam", round: "Final round", with: "Maths exam", start: "2027-03-14", end: "2027-03-14" }], exam_count: 1,

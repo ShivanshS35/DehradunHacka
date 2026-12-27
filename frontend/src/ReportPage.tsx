@@ -116,6 +116,12 @@ function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) =
       <section className="card h"><h2><Icon name="msg" />Questions to ask</h2>
         {r.questions.message ? <><p className="msg" ref={message}>{r.questions.message}</p><div className="row"><p>Written from what’s missing or unclear</p><button className="btn dark" onClick={copy}><Icon name="copy" /><span aria-live="polite">{copied || "Copy message"}</span></button></div></>
           : <p>We found every detail we look for, so there’s nothing to ask.</p>}</section>
+      {r.socials && <section className="card w"><h2><Icon name="link" />Community and socials</h2>
+        {r.socials.length ? <ul className="soc">{r.socials.map(s => <li key={s.kind + s.link}>
+          <External href={isSample ? undefined : safe(s.link)}><Icon name={s.chat ? "msg" : "ext"} /><span><b>{s.kind}</b>{s.name}<small>{s.where}</small></span></External></li>)}</ul>
+          : <p>This page doesn’t give any community or social links.</p>}
+        {r.socials.length > 0 && <p className="src">Shared by the event or its organiser. We don’t check who runs them.{r.socials.some(s => s.kind === "WhatsApp") && " Joining a WhatsApp group can show your phone number to its members."}</p>}
+      </section>}
     </div>
     <p className="note">Details are read automatically and can be wrong. Check the source before you decide.</p>
   </>;

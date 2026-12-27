@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
-from . import ai, fetch
+from . import ai, fetch, socials
 from .facts import AMOUNT, DATE, LABELS, Fact, Reading, Round, amount, money, parse_date, show_date, show_range, show_team, squash
 
 
@@ -225,11 +225,12 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
     if who:
         add("eligibility", ", ".join(who[:4]).replace("All", "Open to all"), ",".join(sorted(who)).lower())
 
-    notes = []
+    notes, raw = [], [str(c.get("details") or "")]
     for r in c.get("rounds") or []:
         info = r.get("details") or {}
         info = (info[0] if info else {}) if isinstance(info, list) else info
-        notes.append(html_text(str(info.get("display_text") or "")))
+        raw.append(str(info.get("display_text") or ""))
+        notes.append(html_text(raw[-1]))
         if info.get("title"):
             out.rounds.append(Round(squash(info["title"])[:120], info.get("start_date"), info.get("end_date")))
     last = out.rounds[-1] if out.rounds else None
@@ -240,6 +241,8 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
 
     out.links = [h for h in re.findall(r'href="(https?://[^"]+)"', c.get("details") or "")
                  if "unstop.com" not in h][:10]
+    theirs = [str(s.get("link") or "") for s in org.get("social_links") or [] if isinstance(s, dict)]
+    out.socials = socials.merge(socials.find(raw, url, "Unstop description"), socials.find(theirs, url, "Organiser on Unstop"))
     described = text_facts(details, url, "Unstop description")
     # Later fees are often mentioned only inside a round's own notes.
     if fee := fee_fact(details + "\n" + "\n".join(notes), url, "Unstop description"):
@@ -295,6 +298,8 @@ def read_devfolio(page: fetch.Page) -> tuple[Reading, Reading | None] | None:
         add("fee", "Free", "0", "Registration costs? Nada.")
     for name, fact in text_facts(text, page.url, where).items():
         out.facts.setdefault(name, fact)
+    out.socials = socials.find([v for v in (h.get("settings") or {}).values() if isinstance(v, str)]
+                               + [str(h.get("desc") or "")], page.url, where)
     described = text_facts(html_text(str(h.get("desc") or "")), page.url, "Devfolio description")
     return out, Reading(title, "", page.url, "Devfolio description", described) if described else None
 
@@ -342,6 +347,17 @@ def read_html(page: fetch.Page) -> Reading:
             out.facts.setdefault("venue", Fact(place[:120], place.lower()[:120], page.url, host, "Event data on the page"))
     for name, fact in text_facts(text, page.url, host, own_site=True).items():
         out.facts.setdefault(name, fact)
+    hidden = [tag.string or "" for tag in soup.find_all("script", type="application/ld+json")]
+    out.socials = socials.find([*hidden, *(a["href"] for a in soup.find_all("a", href=True)), text], page.url, host,
+                               about=f"{out.title}\n{out.organiser} {host}")
+    # A listing site's own community sits in its footer: say so, and put the event's links first.
+    foot = {a["href"] for f in soup.find_all(["footer", "header", "nav"]) for a in f.find_all("a", href=True)}
+    body = [a["href"] for a in soup.find_all("a", href=True) if not a.find_parent(["footer", "header", "nav"])]
+    edge = socials.cleaned(foot) - socials.cleaned([*body, text])
+    for row in out.socials:
+        if row["link"] in edge:
+            row["where"] = f"{host}, site menu or footer"
+    out.socials = socials.merge([s for s in out.socials if s["link"] not in edge], out.socials)
     out.links = list(dict.fromkeys(urljoin(page.url, a["href"]) for a in soup.find_all("a", href=True)
                                    if a["href"].startswith("http") and host not in a["href"]))[:20]
     return out

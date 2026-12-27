@@ -1,6 +1,7 @@
 export type Fact = { value: string; key: string; url: string; where: string; quote: string; by?: string };
 export type Side = { where: string; value: string; url: string; quote: string };
 export type Clash = { kind: "exam" | "event" | "deadline"; round: string; with: string; event_id?: number; start: string; end: string };
+export type Social = { kind: string; chat: boolean; name: string; link: string; where: string };
 export type Report = {
   id: number; link: string; official_url: string; url: string; title: string; organiser: string; reader: string;
   facts: Record<string, Fact>;
@@ -9,6 +10,7 @@ export type Report = {
   compared: { where: string; url: string }[]; compare_note: string;
   questions: { missing: string[]; message: string };
   history: { status: "ok" | "failed" | "unavailable"; note: string; found?: number; events: { title: string; ended: string; url: string; entries: number }[] };
+  socials?: Social[];
   changes: { label: string; field: string; old: string; new: string; at: string }[];
   clashes: Clash[] | null; exam_count?: number; saved: boolean; checked_at: string; first_seen: string;
 };
