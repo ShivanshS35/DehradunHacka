@@ -9,7 +9,7 @@ export function Community({ r }: { r: Report }) {
   return <Card id="community" aria-label="Community and socials" className="t-enter">
     <CardHeader><CardTitle><MessagesSquare aria-hidden />Community and socials</CardTitle></CardHeader>
     {r.socials.length ? <>
-      <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">{r.socials.map(s => <li key={s.kind + s.link + s.name} className="flex min-w-0 gap-3 border-t py-3.5"><AppIcon kind={s.kind} className="mt-0.5 size-9 rounded-[10px]" /><div className="min-w-0">
+      <ul className="grid gap-x-8 sm:grid-cols-2">{r.socials.map(s => <li key={s.kind + s.link + s.name} className="flex min-w-0 gap-3 border-t py-3.5 only:col-span-full"><AppIcon kind={s.kind} className="mt-0.5 size-9 rounded-[10px]" /><div className="min-w-0">
         <p className="text-[0.9375rem] font-medium">{s.kind}</p>
         <p className="text-[0.9375rem] text-soft"><External href={r.id ? s.link : undefined}>{s.name}</External></p>
         <p className="text-sm text-muted-foreground wrap-anywhere">{s.where}</p></div></li>)}</ul>

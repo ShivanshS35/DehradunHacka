@@ -50,7 +50,7 @@ function Prizes({ prizes, total, pool }: { prizes: Prize[]; total?: string; pool
 export function Plan({ r }: { r: Report }) {
   const steps = r.timeline ?? [], prizes = r.prizes ?? [];
   if (!steps.length && !prizes.length) return null;
-  return <div className={cn("grid items-start gap-3", steps.length > 0 && prizes.length > 0 && "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
+  return <div className={cn("grid gap-3", steps.length > 0 && prizes.length > 0 && "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
     {steps.length > 0 && <Steps steps={steps} isSample={r.id === 0} />}
     {prizes.length > 0 && <Prizes prizes={prizes} total={r.facts.prize?.value} pool={Number(r.facts.prize?.key) || 0} />}
   </div>;

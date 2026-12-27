@@ -6,7 +6,7 @@ import { Dock } from "@/components/dock";
 import { GlassHero } from "@/components/landing/glass-hero";
 import { Story } from "@/components/landing/story";
 import { Logo } from "@/components/logo";
-import { AnswerGrid, MoreFacts } from "@/components/report/answer-grid";
+import { AnswerGrid } from "@/components/report/answer-grid";
 import { ClashTimeline } from "@/components/report/clash-timeline";
 import { Evidence } from "@/components/report/report-view";
 import { SummaryBanner } from "@/components/report/summary-banner";
@@ -77,7 +77,7 @@ export function Landing() {
 
       <div><section id="answers" className="wrap py-16 sm:py-24">
         <Head title="One link in. Six clear answers out.">This is the sample report, made from invented data. It also covers the entry fee, event dates, and travel and stay.</Head>
-        <Seen className="grid gap-3"><SummaryBanner r={sample} /><div><AnswerGrid r={sample} /><MoreFacts r={sample} /></div></Seen>
+        <Seen className="grid gap-3"><SummaryBanner r={sample} /><AnswerGrid r={sample} /></Seen>
       </section></div>
 
       <section className="wrap pt-16 sm:pt-24">

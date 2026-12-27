@@ -1,8 +1,7 @@
-import { FileUp } from "lucide-react";
+import { FileUp, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, showRange, type Exam, type SavedEvent } from "../api";
-import { findExams } from "../examDates";
-import { ACCEPT, readFile } from "../readFile";
+import { ACCEPT, readExams } from "../readFile";
 import { Calendar, type Mark } from "@/components/calendar";
 import { Empty, Notice, Problem } from "@/components/notice";
 import { PageHead } from "@/components/shell";
@@ -67,7 +66,16 @@ export function Exams() {
       <Button variant="outline" onClick={() => remove(e.id)} aria-label={`Remove ${e.title}`}>Remove</Button></Row>)}</Rows></>;
 }
 
-type Draft = { key: number; on: boolean; title: string; start: string; end: string; note: string };
+type Draft = { key: number; on: boolean; title: string; start: string; end: string; note: string; group: string; past: boolean };
+
+/** More than this is a whole college's timetable: start with nothing ticked and let people search for their own. */
+const MANY = 12, SHOWN = 60, MOST = 100;
+/** "TCS503, machine learning" finds either one. Spaces and dashes in codes don't matter. */
+function finder(query: string) {
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const wants = query.split(/[,;\n]/).map(t => t.trim().split(/\s+/).map(flat).filter(Boolean)).filter(t => t.length);
+  return (d: Draft) => { const text = flat(`${d.title} ${d.group}`); return !wants.length || wants.some(words => words.every(w => text.includes(w))); };
+}
 
 /** Reads a timetable, then shows what it found. Nothing is added until the person confirms. */
 function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promise<void> }) {
@@ -79,20 +87,23 @@ function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promi
   const [drafts, setDrafts] = useState<Draft[]>();
   const [over, setOver] = useState(false);
   const [added, setAdded] = useState("");
+  const [query, setQuery] = useState("");
+  const [showPast, setShowPast] = useState(false);
 
   async function open(file?: File) {
     if (!file || status) return;
     setError(""); setAdded(""); setDrafts(undefined); setStatus("Reading the file…");
     try {
-      const { rows, scanned, note } = await readFile(file, setStatus);
-      const found = findExams(rows, today(), scanned);
+      const { found, scanned, note } = await readExams(file, setStatus, today());
       if (!found.some(f => f.start)) throw new Error(scanned
         ? "We couldn’t find any exam dates. Try a sharper, straight picture, or add them yourself."
         : "We couldn’t find any exam dates in that file. You can add them yourself.");
-      setNotes([scanned ? "This was read from a picture. Check every date and name, and that no exam is missing." : "", note].filter(Boolean));
+      const over = found.filter(f => f.end && f.end < today()).length;
+      setQuery(""); setShowPast(over === found.length);
+      setNotes([over === found.length ? "Every exam in this file has already passed. Is there a newer timetable?" : "", scanned ? "This was read from a picture. Check every date and name, and that no exam is missing." : "", note].filter(Boolean));
       setDrafts(found.map((f, key) => {
         const old = have.some(h => h.title.toLowerCase() === f.title.toLowerCase() && h.start === f.start), past = !!f.end && f.end < today();
-        return { ...f, key, on: !old && !past && !!f.start, note: old ? "Already on your list" : past ? "This date has passed" : f.note };
+        return { ...f, key, group: f.group ?? "", past, on: found.length <= MANY && !old && !past && !!f.start, note: old ? "Already on your list" : past ? "This date has passed" : f.note };
       }));
     } catch (e) { setError((e as Error).message || "We couldn’t read that file."); } finally {
       setStatus("");
@@ -103,6 +114,11 @@ function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promi
   useEffect(() => { if (drafts && !review.current?.open) review.current?.showModal(); }, [drafts]);
   const change = (key: number, to: Partial<Draft>) => setDrafts(d => d?.map(x => x.key === key ? { ...x, ...to } : x));
   const chosen = (drafts ?? []).filter(d => d.on);
+  const many = (drafts?.length ?? 0) > MANY, matches = finder(query);
+  const others = (drafts ?? []).filter(d => !d.on && matches(d)), passed = others.filter(d => d.past).length;
+  const listed = others.filter(d => showPast || !d.past), rest = listed.length - SHOWN;
+  // What's ticked always stays in view, whatever is typed in the search.
+  const keep = new Set([...chosen, ...listed.slice(0, SHOWN)].map(d => d.key));
   const save = useForm(async () => {
     const r = await api<{ added: number; skipped: number }>("/exams/import", "POST", { exams: chosen.map(({ title, start, end }) => ({ title, start, end: end || null })) });
     const first = chosen.map(d => d.start).sort()[0];
@@ -125,17 +141,24 @@ function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promi
     {drafts && <dialog ref={review} aria-labelledby="review-title" onCancel={e => { e.preventDefault(); if (!save.busy) { save.clear(); setDrafts(undefined); } }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[min(51rem,calc(100%-1.5rem))] overflow-y-auto rounded-card bg-card p-4 text-foreground backdrop:bg-navy/80 sm:p-6.5">
       <h2 id="review-title" className="display text-3xl">Are these your exams?</h2>
-      <p className="mt-2 mb-4 text-soft">We found {drafts.length}. Fix anything that’s wrong and untick what you don’t need. Nothing is added until you confirm.</p>
+      <p className="mt-2 mb-4 text-soft">{many ? `This timetable has ${drafts.length} exams. Search for your subjects and tick them. ` : `We found ${drafts.length}. Fix anything that’s wrong and untick what you don’t need. `}Nothing is added until you confirm.</p>
       {notes.map(n => <p key={n} className="mb-4 rounded-control bg-mismatch-tint px-3.5 py-2.5 font-semibold text-mismatch">{n}</p>)}
       <Problem text={save.error} className="mb-4" />
-      <form onSubmit={save.submit}><ul className="divide-y border-y">{drafts.map(d => <li key={d.key} className="grid grid-cols-[1.75rem_1fr_1fr] items-center gap-2 py-3 sm:grid-cols-[1.75rem_minmax(0,1fr)_9.5rem_9.5rem] sm:gap-2.5">
+      {many && <div className="mb-3 flex flex-wrap items-center gap-2.5"><label className="relative min-w-0 flex-[1_1_18rem]"><Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input type="search" className="pl-9" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search your subjects" placeholder="Subject codes or names, e.g. TCS503, Physics" /></label>
+        {query.trim() && listed.length > 0 && listed.length <= 40 && <Button type="button" variant="outline" onClick={() => { const all = new Set(listed.filter(d => d.start).map(d => d.key)); setDrafts(d => d?.map(x => all.has(x.key) ? { ...x, on: true } : x)); }}>Tick all {listed.length}</Button>}</div>}
+      {passed > 0 && <p className="mb-3 text-sm text-soft">{showPast ? `${passed} of these have passed. ` : `${passed} that have passed are hidden. `}<Button type="button" variant="link" className="text-sm" onClick={() => setShowPast(v => !v)}>{showPast ? "Hide them" : "Show them"}</Button></p>}
+      {!keep.size && <p role="status" className="mb-4 rounded-control bg-background px-4 py-5 text-center text-soft">{query.trim() ? "No subject matches that. Try the code, or part of the name." : "Nothing coming up in this file."}</p>}
+      <form onSubmit={save.submit}><ul className={cn("divide-y", keep.size > 0 && "border-y")}>{drafts.filter(d => keep.has(d.key)).map(d => <li key={d.key} className="grid grid-cols-[1.75rem_1fr_1fr] items-center gap-2 py-3 sm:grid-cols-[1.75rem_minmax(0,1fr)_9.5rem_9.5rem] sm:gap-2.5">
         <input type="checkbox" className="size-[1.375rem] accent-navy" checked={d.on} onChange={e => change(d.key, { on: e.target.checked })} aria-label={`Add ${d.title}`} />
         <Input className="max-sm:col-span-2" value={d.title} required={d.on} maxLength={120} onChange={e => change(d.key, { title: e.target.value })} aria-label="Exam name" />
-        <Input className="data px-2 max-sm:col-start-2" type="date" value={d.start} required={d.on} onChange={e => change(d.key, { start: e.target.value, end: d.end < e.target.value || d.end === d.start ? e.target.value : d.end })} aria-label={`First day of ${d.title}`} />
-        <Input className="data px-2" type="date" value={d.end} min={d.start} onChange={e => change(d.key, { end: e.target.value })} aria-label={`Last day of ${d.title}`} />
+        <Input className="data px-2 max-sm:col-start-2 max-sm:px-1.5 max-sm:text-sm" type="date" value={d.start} required={d.on} onChange={e => change(d.key, { start: e.target.value, end: d.end < e.target.value || d.end === d.start ? e.target.value : d.end })} aria-label={`First day of ${d.title}`} />
+        <Input className="data px-2 max-sm:px-1.5 max-sm:text-sm" type="date" value={d.end} min={d.start} onChange={e => change(d.key, { end: e.target.value })} aria-label={`Last day of ${d.title}`} />
+        {d.group && <p className="col-start-2 col-end-[-1] -mt-1 text-sm text-soft wrap-anywhere">{d.group}</p>}
         {d.note && <p className="col-start-2 col-end-[-1] text-sm font-semibold text-mismatch">{d.note}</p>}</li>)}</ul>
+        {rest > 0 && <p className="pt-3 text-sm text-soft">{rest} more. Search to narrow them down.</p>}
         <div className="sticky -bottom-4 -mb-4 flex justify-end gap-2.5 bg-card py-4 sm:-bottom-6.5 sm:-mb-6.5 sm:pb-6.5"><Button type="button" variant="outline" onClick={() => { save.clear(); setDrafts(undefined); }} disabled={save.busy}>Cancel</Button>
-          <Button disabled={!chosen.length || save.busy} className="max-sm:flex-1">{save.busy ? "Adding…" : chosen.length ? `Add ${count(chosen.length, "exam")}` : "Nothing ticked"}</Button></div>
+          <Button disabled={!chosen.length || chosen.length > MOST || save.busy} className="max-sm:flex-1">{save.busy ? "Adding…" : chosen.length > MOST ? `Pick ${MOST} or fewer` : chosen.length ? `Add ${count(chosen.length, "exam")}` : "Nothing ticked"}</Button></div>
       </form></dialog>}
   </>;
 }

@@ -62,6 +62,8 @@ Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend 
 | `frontend/src/readFile.ts` | Reads exam timetables (PDF, Excel, CSV, text, scans and photos) in the browser. Files are never uploaded |
 | `frontend/src/cleanPicture.ts` | Straightens scans and removes shadows and table lines before OCR |
 | `frontend/src/examDates.ts` | Finds exam names and dates in what was read |
+| `frontend/src/ocrText.ts` | Reads small print several times and lets the readings vote, using subject words and the sheet's own course-code pattern |
+| `frontend/src/tables.ts` | Uses a table's drawn lines, so wrapped names and merged dates are read correctly |
 
 ## Settings
 
