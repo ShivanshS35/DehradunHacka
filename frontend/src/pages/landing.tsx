@@ -77,7 +77,7 @@ export function Landing() {
     <div ref={hero} className={cn("hero on-navy", still && "is-still")}>
       <SiteHeader />
       <section className="wrap text-center">
-        <h1 className="display mt-6 text-[clamp(2.5rem,5.6vw,4.875rem)] leading-none tracking-[-0.025em]">Paste one link.<br />Know before you register.</h1>
+        <h1 className="display mt-6 text-[clamp(2.75rem,6.2vw,5.375rem)] leading-none">Paste one link.<br />Know before you register.</h1>
         <p className="mx-auto mt-4.5 max-w-[35rem] text-[1.0625rem] text-soft sm:text-[1.1875rem]">HackCheck finds the fees that come later and the details that don’t match, then tells you when something changes.</p>
         <div className="text-left"><HeroStage busy={c.busy} /></div>
       </section>

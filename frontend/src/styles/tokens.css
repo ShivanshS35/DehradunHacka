@@ -112,8 +112,9 @@
   --color-critical-tint: var(--critical-tint);
   --color-critical-line: var(--critical-line);
 
-  --font-sans: "Figtree", "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Gabarito", "Arial Rounded MT Bold", Arial, sans-serif;
+  /* One family, Anek Latin by Ek Type in Mumbai: normal width to read, narrower for headlines and answers. */
+  --font-sans: "Anek Latin", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Anek Latin", "Helvetica Neue", Arial, sans-serif;
 
   /* The bigger the surface, the bigger the corner */
   --radius-tag: 99px;
