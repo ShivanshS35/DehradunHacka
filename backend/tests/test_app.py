@@ -400,6 +400,8 @@ def test_ai_is_sent_no_contact_details_or_link(client, gemini):
     ("venue", {"mode": "online", "quote": "Come build with us at the Main Auditorium, Dehradun!"}),
     ("travel", {"quote": "All travel is fully reimbursed."}),
     ("eligibility", None),
+    ("eligibility", {"quote": "Winners share 2 goodies and ₹1.5 lakh."}),        # real words, wrong question
+    ("travel", {"quote": "Get your forms in before the 5th of March"}),
 ])
 def test_ai_answers_the_page_does_not_support_are_dropped(client, gemini, field, answer):
     gemini["said"][field] = answer

@@ -61,6 +61,11 @@ _SHAPES = {
     "travel": _object(),
 }
 
+_ABOUT = {
+    "eligibility": re.compile(r"student|graduate|college|universit|school|anyone|everyone|open\s+(?:to|for)|professional|developer|beginner"
+                              r"|individual|years?\s+old|\b18\b|\bUG\b|\bPG\b", re.I),
+    "travel": re.compile(r"travel|transport|\bbus|accommod|\bstay|hostel|lodging|\bbeds?\b|\brooms?\b|food|meal|lunch|dinner|snacks|reimburs", re.I),
+}
 _CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+|\+\d[\d\s-]{8,14}\d|(?<!\d)0?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 
 
@@ -167,6 +172,8 @@ def _read(name: str, d: dict, quote: str, text: str) -> tuple[str, str] | None:
             return None
         value = place + (" (hybrid)" if mode == "hybrid" else "")
         return value, value.lower()
+    if not _ABOUT[name].search(quote):      # real words from the page, but about something else
+        return None
     return textwrap.shorten(quote, 140, placeholder="…"), quote.lower()[:140]      # eligibility and travel: the page's own words
 
 
