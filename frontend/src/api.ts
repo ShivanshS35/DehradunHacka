@@ -20,6 +20,9 @@ export type Exam = { id: number; title: string; start: string; end: string };
 export type SavedEvent = { id: number; title: string; organiser: string; facts: Record<string, string>; deadline: string | null; mismatches: number; clashes: number; changes: number; checked_at: string };
 export type AlertItem = { id: number; read: boolean; event_id: number; title: string; label: string; old: string; new: string; at: string };
 
+/** Sent when the server says nobody is signed in, so the page can catch up with an expired session. */
+export const SIGNED_OUT = "hackcheck:signed-out";
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -33,6 +36,7 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401) dispatchEvent(new Event(SIGNED_OUT));
     const d = data?.detail;
     // Form errors arrive as a list; show the first in plain words.
     const first = Array.isArray(d) ? String(d[0]?.msg ?? "").replace(/^Value error, /, "") : d;
@@ -44,7 +48,8 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 const day = (iso: string) => (iso.length === 10 ? new Date(iso + "T00:00") : new Date(iso));
 export const showDay = (iso: string) => day(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 export const showShort = (iso: string) => day(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-export const showRange = (a: string, b: string) => (a === b ? showDay(a) : `${showShort(a)} – ${showDay(b)}`);
+export const showRange = (a: string, b: string) =>
+  a === b ? showDay(a) : a.slice(0, 7) === b.slice(0, 7) ? `${day(a).getDate()}–${showDay(b)}` : `${showShort(a)} – ${showDay(b)}`;
 export function ago(iso: string) {
   const min = Math.max(0, Math.round((Date.now() - +new Date(iso)) / 60000));
   if (min < 1) return "just now";

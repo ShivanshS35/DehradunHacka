@@ -1,0 +1,91 @@
+/* Motion recipes from transitions.dev, reading the --motion-* tokens in motion-tokens.css.
+   Every one keeps its reduced-motion guard at the bottom of this file. */
+
+/* Button press and hover: quick in, softer out, a small dip under the finger. */
+.t-press {
+  transition:
+    scale var(--motion-release) var(--motion-ease),
+    background-color var(--motion-hover-out) ease,
+    border-color var(--motion-hover-out) ease,
+    color var(--motion-hover-out) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-press:hover { transition-duration: var(--motion-release), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in); }
+}
+.t-press:active:not(:disabled) { scale: var(--motion-press-scale); transition-duration: var(--motion-press); }
+
+/* Cards come in once, in reading order. --i is the card's place in line. */
+.t-enter { animation: t-enter var(--duration-slow) var(--motion-ease) backwards; animation-delay: calc(var(--i, 0) * var(--motion-stagger)); }
+@keyframes t-enter { from { opacity: 0; transform: translateY(var(--distance-base)); } }
+
+/* The same entrance, held until the block is scrolled into view. */
+.t-inview .t-enter { animation-play-state: paused; }
+.t-inview[data-seen="true"] .t-enter { animation-play-state: running; }
+
+/* A finding's badge lands after its card does. */
+.t-pop { animation: t-pop var(--duration-very-slow) var(--motion-ease-pop) backwards; animation-delay: calc(var(--i, 0) * var(--motion-stagger) + var(--duration-fast)); }
+@keyframes t-pop { from { opacity: 0; transform: scale(0.8); filter: blur(var(--blur-small)); } }
+.t-inview .t-pop { animation-play-state: paused; }
+.t-inview[data-seen="true"] .t-pop { animation-play-state: running; }
+
+/* The two sides of a mismatch part from the middle. */
+.t-part { animation: t-part var(--duration-very-slow) var(--motion-ease) backwards; animation-delay: calc(var(--i, 0) * var(--motion-stagger) + var(--duration-quick)); }
+@keyframes t-part { from { opacity: 0; transform: translateX(var(--from, 0)); } }
+.t-inview .t-part { animation-play-state: paused; }
+.t-inview[data-seen="true"] .t-part { animation-play-state: running; }
+
+/* Timeline bars draw from their first day. */
+.t-draw { transform-origin: left center; animation: t-draw var(--duration-very-slow) var(--motion-ease) backwards; animation-delay: calc(var(--i, 0) * var(--duration-micro)); }
+@keyframes t-draw { from { transform: scaleX(0); } }
+.t-inview .t-draw { animation-play-state: paused; }
+.t-inview[data-seen="true"] .t-draw { animation-play-state: running; }
+
+/* Shimmer text: only while something is really running. */
+.t-shimmer { position: relative; display: inline-block; } /* a box of its own, so a wrapped line shimmers in place */
+.t-shimmer::before {
+  content: attr(data-text); position: absolute; inset: 0; pointer-events: none; color: transparent;
+  background: linear-gradient(90deg, transparent 40%, var(--foreground) 50%, transparent 60%) no-repeat 100% 0 / 400% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: t-shimmer 2000ms linear infinite;
+}
+@keyframes t-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* Indeterminate progress: a check has no known length. */
+.t-sweep { animation: t-sweep 1400ms ease-in-out infinite; }
+@keyframes t-sweep { from { translate: -100% 0; } to { translate: 250% 0; } }
+
+/* Skeletons wait a moment, so a fast answer never flashes one. */
+.t-skeleton { animation: t-late var(--motion-overlay-enter) ease-in-out 200ms backwards; }
+.t-pulse { animation: t-pulse 1400ms ease-in-out infinite; }
+@keyframes t-late { from { opacity: 0; } }
+@keyframes t-pulse { 50% { opacity: 0.5; } }
+
+/* Error: the field shakes once each time a check fails. */
+.t-shake { animation: t-shake 280ms linear; }
+@keyframes t-shake {
+  0%, 100% { transform: translateX(0); }
+  28.57% { transform: translateX(var(--distance-small)); }
+  57.14% { transform: translateX(calc(var(--distance-small) * -1)); }
+  78.57% { transform: translateX(var(--distance-micro)); }
+}
+
+/* Two icons in one slot. */
+.t-swap > * { grid-area: 1 / 1; transition: opacity var(--motion-swap-icon) var(--motion-ease-swap), scale var(--motion-swap-icon) var(--motion-ease-swap), filter var(--motion-swap-icon) var(--motion-ease-swap); }
+.t-swap > [data-on="false"] { opacity: 0; scale: 0.25; filter: blur(var(--motion-blur-swap)); }
+
+/* Cards firm their edge under the pointer. They don't lift or dip, because the card itself isn't a button. */
+.t-card { transition: border-color var(--motion-hover-out) ease; }
+@media (hover: hover) { .t-card:hover { transition-duration: var(--motion-hover-in); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-enter, .t-pop, .t-part, .t-draw, .t-shake, .t-pulse { animation: none !important; }
+  .t-shimmer::before { animation: none; content: none; }
+  .t-swap > * { transition-property: opacity; }
+  .t-swap > [data-on="false"] { scale: none; filter: none; }
+  .t-press { scale: none !important; }
+  .t-sweep { animation-duration: 2800ms; }
+}
+
+/* The scan over the hero card (src/vendor). It takes our colours, whatever the system theme,
+   and loses its "scanning 100%" label: that counts sweeps, not how far the check has got. */
+.t-gen { --gen-line: var(--muted-foreground); --gen-strong: var(--soft); --gen-surface: var(--card); }
+.t-gen .t-gen-label { display: none; }
