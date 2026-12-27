@@ -89,12 +89,12 @@ The whole app runs in one Vercel project, set up in `vercel.json`: the React sit
    npx vercel link
    ```
 
-2. In the Vercel project, open **Storage**, add **Neon**, and pick the **Singapore** region (the backend runs there too). This sets `DATABASE_URL` for you. Tables are created on first start.
+2. In the Vercel project, open **Storage**, add **Neon**, and pick the **Washington, D.C. (iad1)** region. The backend runs there too, and the two must match or every page gets slow. To use another region, change `regions` in `vercel.json` as well. This sets `DATABASE_URL` for you. Tables are created on first start.
 
 3. Add a random secret, which lets only Vercel start the daily re-check:
 
    ```bash
-   openssl rand -hex 24 | npx vercel env add CRON_SECRET production
+   openssl rand -hex 24 | tr -d '\n' | npx vercel env add CRON_SECRET production
    ```
 
 4. Try a private preview, then go live:
