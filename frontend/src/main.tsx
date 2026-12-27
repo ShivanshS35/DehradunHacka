@@ -10,6 +10,7 @@ import { Exams } from "@/pages/exams";
 import { Landing } from "@/pages/landing";
 import { Privacy } from "@/pages/privacy";
 import { ReportPage, SamplePage } from "@/pages/report";
+import { JoinRoom, RoomPage, Rooms } from "@/pages/rooms";
 import "@/styles/globals.css";
 
 function ScrollUp() {
@@ -31,6 +32,9 @@ createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><
   <Route path="/report/:id" element={<ReportPage />} />
   <Route path="/signin" element={<SignIn />} />
   <Route path="/saved" element={<Private>{() => <Saved />}</Private>} />
+  <Route path="/rooms" element={<Private>{() => <Rooms />}</Private>} />
+  <Route path="/rooms/:id" element={<Private>{() => <RoomPage />}</Private>} />
+  <Route path="/join/:code" element={<Private>{() => <JoinRoom />}</Private>} />
   <Route path="/exams" element={<Private>{() => <Exams />}</Private>} />
   <Route path="/alerts" element={<Private>{user => <Alerts user={user} />}</Private>} />
   <Route path="/account" element={<Private>{user => <AccountPage user={user} />}</Private>} />

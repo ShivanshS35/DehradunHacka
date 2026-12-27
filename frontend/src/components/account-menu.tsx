@@ -1,4 +1,4 @@
-import { Bell, Bookmark, CalendarDays, LogOut, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Bookmark, CalendarDays, LogOut, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSession } from "@/lib/session";
@@ -44,7 +44,7 @@ export function AccountMenu() {
     {open && <div id="account-menu" className="absolute top-full right-0 mt-2 w-64 rounded-control border border-border-strong bg-navy p-2 text-left shadow-xl">
       <p className="truncate border-b px-3 pt-1.5 pb-3 text-sm text-soft" title={user.email}>{user.email}</p>
       <ul className="py-2">
-        {row("/saved", Bookmark, "Saved events")}{row("/exams", CalendarDays, "Exams")}{row("/alerts", Bell, "Alerts", user.unread)}{row("/account", UserRound, "Account")}
+        {row("/saved", Bookmark, "Saved events")}{row("/exams", CalendarDays, "Exams")}{row("/rooms", UsersRound, "Team rooms")}{row("/alerts", Bell, "Alerts", user.unread)}{row("/account", UserRound, "Account")}
       </ul>
       <div className="border-t pt-2"><button type="button" onClick={signOut} disabled={busy} className={ROW}><LogOut aria-hidden />Sign out</button><Problem text={error} className="mt-2" /></div>
     </div>}

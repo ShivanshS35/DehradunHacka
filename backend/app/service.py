@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import analysis, fetch, mail, socials
-from .db import Alert, Change, Event, Saved, Snapshot, User, now
+from .db import Alert, Change, Event, Member, RoomEvent, Saved, Snapshot, User, now
 from .places import place
 from .readers import read_link, unstop_id
 
@@ -57,7 +57,9 @@ def store(db: Session, event: Event, data: dict) -> list[Change]:
     if changes:
         db.add_all(changes)
         db.flush()
-        for user_id in db.scalars(select(Saved.user_id).where(Saved.event_id == event.id)):
+        watching = set(db.scalars(select(Saved.user_id).where(Saved.event_id == event.id)))
+        watching |= set(db.scalars(select(Member.user_id).join(RoomEvent, RoomEvent.room_id == Member.room_id).where(RoomEvent.event_id == event.id)))
+        for user_id in watching:
             db.add_all(Alert(user_id=user_id, change_id=c.id) for c in changes)
     db.commit()
     if changes:
@@ -102,14 +104,14 @@ def check(db: Session, url: str, official_url: str = "") -> Event:
 
 
 def recheck_saved(db: Session, seconds: float = float("inf")) -> dict:
-    """Re-read every event someone has saved, longest-unchecked first.
+    """Re-read every event someone has saved or added to a room, longest-unchecked first.
 
     Runs on a timer, from a scheduler, or with python -m app.recheck. When time runs out, the
     rest are left for the next run.
     """
     done = {"checked": 0, "changed": 0, "failed": 0, "left": 0}
     stop = time.monotonic() + seconds
-    waiting = db.scalars(select(Event.id).join(Snapshot).where(Event.id.in_(select(Saved.event_id)))
+    waiting = db.scalars(select(Event.id).join(Snapshot).where(Event.id.in_(select(Saved.event_id).union(select(RoomEvent.event_id))))
                          .group_by(Event.id).order_by(func.max(Snapshot.last_seen))).all()
     for n, event_id in enumerate(waiting):
         if time.monotonic() > stop:

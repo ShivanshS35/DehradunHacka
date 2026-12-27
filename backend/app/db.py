@@ -92,6 +92,56 @@ class Exam(Base):
     end: Mapped[date]
 
 
+class Room(Base):
+    """A private place for one team. `code` is the secret part of its invite link."""
+    __tablename__ = "rooms"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    code: Mapped[str] = mapped_column(String(24), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Member(Base):
+    """Someone in a room. Everything they add hangs off this, so leaving takes it all away."""
+    __tablename__ = "members"
+    __table_args__ = (UniqueConstraint("room_id", "user_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(30))
+    owner: Mapped[bool] = mapped_column(default=False)
+    share_busy: Mapped[bool] = mapped_column(default=False)
+    read_to: Mapped[int] = mapped_column(default=0)      # the last message they've seen
+
+
+class RoomEvent(Base):
+    __tablename__ = "room_events"
+    __table_args__ = (UniqueConstraint("room_id", "event_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("members.id", ondelete="SET NULL"))
+
+
+class Vote(Base):
+    __tablename__ = "votes"
+    __table_args__ = (UniqueConstraint("room_event_id", "member_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_event_id: Mapped[int] = mapped_column(ForeignKey("room_events.id", ondelete="CASCADE"), index=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"), index=True)
+    choice: Mapped[str] = mapped_column(String(5))
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    room_event_id: Mapped[int | None] = mapped_column(ForeignKey("room_events.id", ondelete="CASCADE"))      # empty for the whole room
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(500))
+    at: Mapped[datetime] = mapped_column(default=now)
+
+
 class RateLimit(Base):
     """Shared by every running copy of the app. Keys are hashed, so no addresses are stored."""
     __tablename__ = "rate_limits"

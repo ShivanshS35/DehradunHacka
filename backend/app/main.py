@@ -15,9 +15,10 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import ai, analysis, auth, fetch, mail, service
+from . import ai, analysis, auth, fetch, mail, rooms, service
 from .config import settings
 from .db import Alert, Change, Event, Exam, RateLimit, Saved, SessionLocal, Snapshot, User, create_tables
+from .deps import get_db, ip, limit, maybe_user, need_user, stamp
 from .places import place, places
 from .readers import WholeFest
 
@@ -45,6 +46,7 @@ async def lifespan(_):
 
 
 app = FastAPI(title="HackCheck", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(rooms.router)
 
 
 @app.middleware("http")
@@ -58,50 +60,11 @@ async def same_site_only(request: Request, call_next):
     return response
 
 
-def get_db():
-    with SessionLocal() as db:
-        yield db
-
-
-def maybe_user(hackcheck_session: str | None = Cookie(None), db: Session = Depends(get_db)) -> User | None:
-    return auth.find(db, hackcheck_session, "session")
-
-
-def need_user(user: User | None = Depends(maybe_user)) -> User:
-    if not user:
-        raise HTTPException(401, "Please sign in first.")
-    return user
-
-
-def limit(db: Session, key: str, most: int, seconds: int):
-    """Allow `most` tries per window. One statement, so copies of the app can't race each other."""
-    t = int(time.time())
-    count = db.execute(text("""
-        INSERT INTO rate_limits (key, count, resets_at) VALUES (:key, 1, :resets)
-        ON CONFLICT (key) DO UPDATE SET
-            count = CASE WHEN rate_limits.resets_at <= :now THEN 1 ELSE rate_limits.count + 1 END,
-            resets_at = CASE WHEN rate_limits.resets_at <= :now THEN :resets ELSE rate_limits.resets_at END
-        RETURNING count"""), {"key": hashlib.sha256(key.encode()).hexdigest(), "now": t, "resets": t + seconds}).scalar_one()
-    db.commit()
-    if count > most:
-        raise HTTPException(429, "That's a lot of tries. Please wait a few minutes.")
-
-
-def ip(request: Request) -> str:
-    if settings.trust_proxy and (forwarded := request.headers.get("x-forwarded-for")):
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "?"
-
-
 # ---------- checking links ----------
 
 class CheckIn(BaseModel):
     url: str = Field(min_length=4, max_length=1200)
     official_url: str = Field("", max_length=1200)
-
-
-def stamp(d: datetime) -> str:
-    return d.isoformat(timespec="seconds") + "Z"
 
 
 def report(db: Session, event: Event, user: User | None) -> dict:
@@ -240,6 +203,7 @@ def delete_me(body: Credentials, response: Response, user: User = Depends(need_u
     limit(db, f"login:{user.email}", 10, 600)
     if body.email != user.email or not auth.password_ok(user, body.password):
         raise HTTPException(401, "That password isn't right.")
+    rooms.hand_over(db, user)
     db.delete(user)
     db.commit()
     response.delete_cookie(COOKIE, path="/")

@@ -8,6 +8,7 @@ import { shareText, whatsapp } from "@/lib/share";
 import { sources } from "@/lib/sources";
 import { Notice, Problem } from "../notice";
 import { Button } from "../ui/button";
+import { AddToRoom } from "./add-to-room";
 import { AnswerGrid } from "./answer-grid";
 import { ChangeLog } from "./change-log";
 import { ClashTimeline } from "./clash-timeline";
@@ -54,8 +55,9 @@ export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report
     <Problem text={error} className="mb-6" />
     <div className="mb-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
       <div className="min-w-0 max-w-[46rem] flex-1 basis-80"><h1 className="display text-4xl wrap-break-word sm:text-5xl">{r.title}</h1>{r.organiser && <p className="mt-3 text-lg text-soft">by {r.organiser}</p>}</div>
-      {!isSample && <div className="flex flex-wrap gap-2">
+      {!isSample && <div className="relative z-10 flex flex-wrap gap-2">
         <Button onClick={toggleSave} aria-pressed={r.saved}><span className="t-swap grid" aria-hidden><Bell data-on={!r.saved} /><BellRing data-on={r.saved} /></span>{r.saved ? "Tracking changes" : "Track changes"}</Button>
+        {user && <AddToRoom event={r.id} />}
         <Button asChild variant="outline"><a href={whatsapp(shareText(r, location.origin))} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />Share on WhatsApp<span className="sr-only">(opens in a new tab)</span></a></Button>
         <Button asChild variant="outline"><a href={safe(r.url)} target="_blank" rel="noopener noreferrer nofollow">Event page<ArrowUpRight aria-hidden /><span className="sr-only">(opens in a new tab)</span></a></Button>
       </div>}
