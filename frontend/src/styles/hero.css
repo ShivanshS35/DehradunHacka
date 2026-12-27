@@ -90,6 +90,9 @@
   .glass-light { --glass-tint: rgb(255 250 241 / 0.8); }
 }
 
+/* Coming back to the start page: everything is already in place. */
+.is-still :is(.hero-sun, .hero-card, .hero-count, .hero-chip, .tag) { animation: none; }
+
 /* The three versions of one event, scattered. */
 .pile { position: relative; height: 400px; max-width: 400px; }
 .pile > div { position: absolute; width: min(300px, 84%); padding: 20px 22px; border-radius: 18px; box-shadow: 0 14px 34px rgb(16 26 46 / 0.14); }

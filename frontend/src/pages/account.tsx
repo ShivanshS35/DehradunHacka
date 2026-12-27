@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { ago, api, type AlertItem, type SavedEvent, type User } from "../api";
 import { Empty, Notice, Problem } from "@/components/notice";
 import { PageHead, Shell } from "@/components/shell";
+import { backTo } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -90,7 +91,7 @@ export function Saved() {
   return <><PageHead title="Saved events" /><Problem text={error} className="mb-6" />
     {!rows && !error && <Loading />}
     {rows?.length === 0 && <Empty title="Nothing saved yet">Check a link, then press Track changes. We’ll re-check it and alert you if something moves.</Empty>}
-    <Rows>{rows?.map(e => <Row key={e.id}><div className="min-w-0 flex-1 basis-72"><h2><Link className={rowLink} to={`/report/${e.id}`}>{e.title}</Link></h2>
+    <Rows>{rows?.map(e => <Row key={e.id}><div className="min-w-0 flex-1 basis-72"><h2><Link className={rowLink} to={`/report/${e.id}`} state={backTo("/saved", "Back to saved events")}>{e.title}</Link></h2>
       <p className="mt-1 flex flex-wrap gap-x-5 text-[0.9375rem] text-soft">
         {e.deadline && e.deadline < today ? <span className="text-critical">Registration closed</span> : e.facts.deadline && <span>Register by <span className="data">{e.facts.deadline}</span></span>}
         {e.facts.venue && <span>{e.facts.venue}</span>}{e.facts.fee && <span>{e.facts.fee}</span>}</p>
@@ -117,7 +118,7 @@ export function Alerts({ user }: { user: User }) {
     {!rows && !error && <Loading />}
     {rows?.length === 0 && <Empty title="No changes so far">When a tracked event changes its deadline, fee, venue, team size, dates or prizes, it shows up here.</Empty>}
     <Rows>{rows?.map(a => <Row key={a.id}><div className="min-w-0 flex-1 basis-72">
-      <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1"><Link className={rowLink} to={`/report/${a.event_id}`}>{a.title}</Link>{!a.read && <Badge tone="mismatch">New</Badge>}</h2>
+      <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1"><Link className={rowLink} to={`/report/${a.event_id}`} state={backTo("/alerts", "Back to alerts")}>{a.title}</Link>{!a.read && <Badge tone="mismatch">New</Badge>}</h2>
       <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[0.9375rem] wrap-anywhere"><span className="text-soft">{a.label}</span><s className="text-muted-foreground"><span className="sr-only">was </span>{a.old}</s><ArrowRight className="size-3.5 shrink-0 text-mismatch" aria-hidden /><span className="font-medium"><span className="sr-only">now </span>{a.new}</span></p></div>
       <p className="text-sm text-muted-foreground">{ago(a.at)}</p></Row>)}</Rows></>;
 }
