@@ -1,7 +1,8 @@
 import { FileUp, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, showRange, type Exam, type SavedEvent } from "../api";
-import { ACCEPT, readExams } from "../readFile";
+import { ACCEPT, readExams, toJpegs } from "../readFile";
+import type { Found } from "../examDates";
 import { Calendar, type Mark } from "@/components/calendar";
 import { Empty, Notice, Problem } from "@/components/notice";
 import { PageHead } from "@/components/shell";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { useTitle } from "@/lib/hooks";
+import { useSession } from "@/lib/session";
 import { count } from "@/lib/text";
 import { cn } from "@/lib/utils";
 import { today } from "@/lib/verdict";
@@ -77,6 +79,30 @@ function finder(query: string) {
   return (d: Draft) => { const text = flat(`${d.title} ${d.group}`); return !wants.length || wants.some(words => words.every(w => text.includes(w))); };
 }
 
+class Cancelled extends Error {}
+
+/** Shows exactly what would be sent, says what Google may do with it, and offers a way that sends nothing. */
+function AskFirst({ pictures, answer }: { pictures: HTMLCanvasElement[]; answer: (choice: "send" | "device" | "cancel") => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [adult, setAdult] = useState(false);
+  const [views, setViews] = useState<string[]>([]);
+  useEffect(() => { setViews(toJpegs(pictures).map(p => "data:image/jpeg;base64," + p)); box.current?.showModal(); }, [pictures]);
+  return <dialog ref={box} aria-labelledby="ask-title" onCancel={e => { e.preventDefault(); answer("cancel"); }}
+    className="m-auto max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100%-1.5rem))] overflow-y-auto rounded-card bg-card p-5 text-foreground backdrop:bg-navy/80 sm:p-6.5">
+    <h2 id="ask-title" className="display text-2xl sm:text-3xl">Send this picture to Google’s AI?</h2>
+    <p className="mt-2 text-soft">It usually reads pictures better than your device can.</p>
+    <div className="mt-4 flex max-h-56 gap-2 overflow-auto rounded-control border bg-background p-2">{views.map((v, i) => <img key={i} src={v} alt={`Page ${i + 1} that would be sent`} className="max-h-52 max-w-full object-contain" />)}</div>
+    <ul className="mt-4 grid list-disc gap-1.5 pl-5 text-[0.9375rem] text-soft">
+      <li>Google may keep it, have people look at it, and use it to improve its products.</li>
+      <li><b className="font-semibold text-foreground">Crop out names, photos and roll numbers first.</b></li>
+      <li>HackCheck doesn’t keep the picture.</li></ul>
+    <label className="mt-4 flex min-h-11 items-center gap-3 font-medium"><input type="checkbox" className="size-[1.375rem] shrink-0 accent-navy" checked={adult} onChange={e => setAdult(e.target.checked)} />I’m 18 or older, and there’s nothing personal in it</label>
+    <div className="mt-4 grid gap-2.5"><Button type="button" disabled={!adult} onClick={() => answer("send")}>Send it to Google and read it</Button>
+      <Button type="button" variant="outline" onClick={() => answer("device")}>Read it on my device instead</Button>
+      <Button type="button" variant="link" className="justify-self-center" onClick={() => answer("cancel")}>Cancel</Button></div>
+  </dialog>;
+}
+
 /** Reads a timetable, then shows what it found. Nothing is added until the person confirms. */
 function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
@@ -89,23 +115,40 @@ function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promi
   const [added, setAdded] = useState("");
   const [query, setQuery] = useState("");
   const [showPast, setShowPast] = useState(false);
+  const { user } = useSession();
+  const [asking, setAsking] = useState<{ pictures: HTMLCanvasElement[]; answer: (choice: "send" | "device" | "cancel") => void }>();
+
+  /** Asks every time, with the picture in view. Sends it only on a clear yes. */
+  async function askAI(pictures: HTMLCanvasElement[]): Promise<Found[] | null> {
+    const choice = await new Promise<"send" | "device" | "cancel">(answer => setAsking({ pictures, answer }));
+    setAsking(undefined);
+    if (choice === "cancel") throw new Cancelled();
+    if (choice === "device") return null;
+    setStatus("Google’s AI is reading it. This usually takes a few seconds, or longer when it’s busy…");
+    try {
+      const { exams } = await api<{ exams: Found[] }>("/exams/read-picture", "POST", { pictures: toJpegs(pictures), agreed: true });
+      if (exams.some(e => e.start)) return exams;
+      setNotes(["Google’s AI found no exam dates, so this was read on your device."]);
+    } catch (e) { setNotes([`${(e as Error).message} So this was read on your device, which is less accurate.`]); }
+    return null;
+  }
 
   async function open(file?: File) {
     if (!file || status) return;
-    setError(""); setAdded(""); setDrafts(undefined); setStatus("Reading the file…");
+    setError(""); setAdded(""); setDrafts(undefined); setNotes([]); setStatus("Reading the file…");
     try {
-      const { found, scanned, note } = await readExams(file, setStatus, today());
+      const { found, scanned, note } = await readExams(file, setStatus, today(), user?.picture_ai ? askAI : undefined);
       if (!found.some(f => f.start)) throw new Error(scanned
         ? "We couldn’t find any exam dates. Try a sharper, straight picture, or add them yourself."
         : "We couldn’t find any exam dates in that file. You can add them yourself.");
       const over = found.filter(f => f.end && f.end < today()).length;
       setQuery(""); setShowPast(over === found.length);
-      setNotes([over === found.length ? "Every exam in this file has already passed. Is there a newer timetable?" : "", scanned ? "This was read from a picture. Check every date and name, and that no exam is missing." : "", note].filter(Boolean));
+      setNotes(before => [...before, over === found.length ? "Every exam in this file has already passed. Is there a newer timetable?" : "", scanned ? "This was read from a picture. Check every date and name, and that no exam is missing." : "", note].filter(Boolean));
       setDrafts(found.map((f, key) => {
         const old = have.some(h => h.title.toLowerCase() === f.title.toLowerCase() && h.start === f.start), past = !!f.end && f.end < today();
         return { ...f, key, group: f.group ?? "", past, on: found.length <= MANY && !old && !past && !!f.start, note: old ? "Already on your list" : past ? "This date has passed" : f.note };
       }));
-    } catch (e) { setError((e as Error).message || "We couldn’t read that file."); } finally {
+    } catch (e) { if (!(e instanceof Cancelled)) setError((e as Error).message || "We couldn’t read that file."); } finally {
       setStatus("");
       if (input.current) input.current.value = "";
     }
@@ -131,13 +174,14 @@ function FromFile({ have, done }: { have: Exam[]; done: (first: string) => Promi
     <Card className={cn("border-2 border-dashed border-border-strong transition-colors duration-200", over && "border-amber bg-mismatch-tint")}
       onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); open(e.dataTransfer.files[0]); }}>
       <h2 className="font-display text-xl font-bold">Add from your timetable</h2>
-      <p className="mt-1 text-soft">PDF, Excel, CSV, text or a photo. Scans work too. The file stays on your device, and you check the dates before anything is added.</p>
+      <p className="mt-1 text-soft">PDF, Excel, CSV, text or a photo. Scans work too. {user?.picture_ai ? "Files are read on your device. A picture is sent to Google’s AI only if you say yes." : "The file stays on your device."} You check the dates before anything is added.</p>
       <Problem text={error} className="mt-4" />
       {added && <Notice className="mt-4">{added}</Notice>}
       <input ref={input} id="exam-file" type="file" accept={ACCEPT} hidden aria-label="Timetable file" onChange={e => open(e.target.files?.[0])} />
       <Button className="mt-4 bg-navy text-white hover:bg-navy-raised" disabled={!!status} onClick={() => input.current?.click()}><FileUp aria-hidden />{status ? "Reading…" : "Choose a file"}</Button>
       {status && <p role="status" className="mt-3 text-[0.9375rem] text-soft">{status}</p>}
     </Card>
+    {asking && <AskFirst {...asking} />}
     {drafts && <dialog ref={review} aria-labelledby="review-title" onCancel={e => { e.preventDefault(); if (!save.busy) { save.clear(); setDrafts(undefined); } }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[min(51rem,calc(100%-1.5rem))] overflow-y-auto rounded-card bg-card p-4 text-foreground backdrop:bg-navy/80 sm:p-6.5">
       <h2 id="review-title" className="display text-3xl">Are these your exams?</h2>

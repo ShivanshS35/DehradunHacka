@@ -10,29 +10,62 @@ type Say = (text: string) => void;
 /** `pages` holds the table boxes of each page; `rows` is everything as plain rows. */
 type Result = { pages: Box[][]; rows: Cell[][]; scanned: boolean; note: string };
 
-/** Reads a timetable and finds the exams in it. */
-export async function readExams(file: File, say: Say, today: string): Promise<{ found: Found[]; scanned: boolean; note: string }> {
+/** Offers pictures to the AI. Gives back its exams, or null to read them on this device instead. */
+export type AskAI = (pictures: HTMLCanvasElement[]) => Promise<Found[] | null>;
+type Answer = { found: Found[]; scanned: boolean; note: string };
+
+/** Reads a timetable and finds the exams in it. Files that hold real text never leave the device;
+ *  only a picture is offered to `ask`, which must get the person's agreement first. */
+export async function readExams(file: File, say: Say, today: string, ask?: AskAI): Promise<Answer> {
   const look = (r: Result) => { const boxed = findInBoxes(r.pages, today, r.scanned); return boxed.some(f => f.start) ? boxed : findExams(r.rows, today, r.scanned); };
-  let read = await readFile(file, say), found = look(read);
-  // Some scanner apps hide unreadable text behind the picture. If it held no dates, read the picture itself.
-  if (!found.some(f => f.start) && !read.scanned && /\.pdf$/i.test(file.name)) {
-    const again = await readFile(file, say, true), more = look(again);
-    if (more.length) { read = again; found = more; }
+  const kind = file.name.toLowerCase().split(".").pop() ?? "", isPdf = kind === "pdf", isPicture = PICTURES.includes(kind);
+  if (!isPicture) {
+    const read = await readFile(file, say, isPdf ? "text" : undefined), found = look(read);
+    if (!isPdf || found.some(f => f.start)) return { found, scanned: false, note: read.note };
   }
-  return { found, scanned: read.scanned, note: read.note };
+  if (ask) {
+    const found = await ask(isPicture ? [await picture(file)] : await pdfPictures(file, say));
+    if (found) return { found, scanned: true, note: isPdf ? `Only the first ${SENT_PAGES} pages of a scanned PDF are read this way.` : "" };
+  }
+  // Every page of a PDF is read as a picture here: some scanner apps hide unreadable text behind it.
+  const read = await readFile(file, say, "picture");
+  return { found: look(read), scanned: true, note: read.note };
+}
+
+/** Pictures for the AI: redrawn, so details a phone hides in a photo, such as where it was taken, are not passed on. */
+export function toJpegs(pictures: HTMLCanvasElement[]): string[] {
+  const room = 3_600_000 / pictures.length;
+  return pictures.map(p => {
+    for (let scale = Math.min(3, 2600 / Math.max(p.width, p.height)), quality = 0.88; ; scale *= 0.8, quality = 0.8) {
+      const out = document.createElement("canvas"); out.width = Math.max(1, Math.round(p.width * scale)); out.height = Math.max(1, Math.round(p.height * scale));
+      const pen = out.getContext("2d")!; pen.imageSmoothingQuality = "high"; pen.drawImage(p, 0, 0, out.width, out.height);
+      const data = out.toDataURL("image/jpeg", quality).split(",")[1];
+      if (data.length < room || scale < 0.15) return data;
+    }
+  });
+}
+
+async function picture(file: File): Promise<HTMLCanvasElement> {
+  let image: ImageBitmap;
+  try { image = await createImageBitmap(file); } catch { throw new Error(/\.hei[cf]$/i.test(file.name) ? "This browser can’t open iPhone HEIC photos. Take a screenshot of it, or save it as JPG, then try again." : "We couldn’t open that picture. Try a PNG or JPG."); }
+  const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+  const pen = canvas.getContext("2d", { willReadFrequently: true })!; pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height); pen.drawImage(image, 0, 0);
+  image.close();
+  return canvas;
 }
 
 /** Rows of a sheet as boxes, so branch columns and dates written once are understood. */
 const asBoxes = (rows: Cell[][]): Box[] => rows.flatMap((row, y) => row.filter(c => c.text.trim()).map(c => ({ text: c.text.trim(), x0: c.x, x1: c.x + 100, y0: y * 20, y1: y * 20 + 20 })));
 
-async function readFile(file: File, say: Say, picture = false): Promise<Result> {
+const PICTURES = ["png", "jpg", "jpeg", "webp", "heic", "heif"];
+async function readFile(file: File, say: Say, pages?: "text" | "picture"): Promise<Result> {
   if (file.size > MAX_MB * 1e6) throw new Error(`That file is too big. Please use one under ${MAX_MB} MB.`);
   if (!file.size) throw new Error("That file is empty.");
   const kind = file.name.toLowerCase().split(".").pop() ?? "";
   if (kind === "txt" || kind === "csv") { const rows = textRows(await plain(file)); return { pages: rows.some(r => r.length > 2) ? [asBoxes(rows)] : [], rows, scanned: false, note: "" }; }
   if (kind === "xlsx") { const sheets = await sheet(file); return { pages: sheets.map(asBoxes), rows: sheets.flat(), scanned: false, note: "" }; }
-  if (kind === "pdf") return pdf(file, say, picture);
-  if (["png", "jpg", "jpeg", "webp", "heic", "heif"].includes(kind)) return photo(file, say);
+  if (kind === "pdf") return pdf(file, say, pages);
+  if (PICTURES.includes(kind)) return photo(file, say);
   if (kind === "xls") throw new Error("That’s an older Excel file. Open it, save it as .xlsx, then try again.");
   throw new Error("Please choose a PDF, Excel (.xlsx), CSV, text file or photo.");
 }
@@ -73,7 +106,26 @@ export function toRows(pieces: Piece[], words = false): Cell[][] {
   });
 }
 
-async function pdf(file: File, say: Say, picture: boolean): Promise<Result> {
+const SENT_PAGES = 4;
+/** The first pages of a PDF as pictures. */
+async function pdfPictures(file: File, say: Say): Promise<HTMLCanvasElement[]> {
+  say("Preparing the pages…");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/reader/pdf.worker.min.mjs";
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), wasmUrl: "/reader/", stopAtErrors: false });
+  try {
+    const doc = await task.promise, out: HTMLCanvasElement[] = [];
+    for (let n = 1; n <= Math.min(doc.numPages, SENT_PAGES); n++) {
+      const page = await doc.getPage(n), view = page.getViewport({ scale: 1 }), big = page.getViewport({ scale: Math.min(3, 2400 / Math.max(view.width, view.height)) });
+      const canvas = document.createElement("canvas"); canvas.width = big.width; canvas.height = big.height;
+      await page.render({ canvas, viewport: big }).promise;
+      out.push(canvas);
+    }
+    return out;
+  } finally { await task.destroy(); }
+}
+
+async function pdf(file: File, say: Say, want?: "text" | "picture"): Promise<Result> {
   say("Opening the PDF…");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/reader/pdf.worker.min.mjs";
@@ -84,7 +136,7 @@ async function pdf(file: File, say: Say, picture: boolean): Promise<Result> {
       throw new Error(e?.name === "PasswordException" ? "That PDF has a password. Save a copy without one, then try again." : "We couldn’t open that PDF. It may be damaged.");
     });
     const rows: Cell[][] = [], tables: Box[][] = [], pages = Math.min(doc.numPages, MAX_PAGES);
-    let scans = 0, skipped = doc.numPages - pages;
+    let scans = 0, pictures = 0, skipped = doc.numPages - pages;
     for (let n = 1; n <= pages; n++) {
       const page = await doc.getPage(n), view = page.getViewport({ scale: 1 });
       const pieces = (await page.getTextContent()).items.flatMap(t => {
@@ -95,12 +147,13 @@ async function pdf(file: File, say: Say, picture: boolean): Promise<Result> {
         const h = t.height || 10;
         return [{ text: t.str, x, y: y - h * 0.35, w: t.width, h }];
       });
-      if (pieces.reduce((sum, p) => sum + p.text.trim().length, 0) >= 25 && !picture) {
+      if (pieces.reduce((sum, p) => sum + p.text.trim().length, 0) >= 25 && want !== "picture") {
         const { boxes } = boxUp(pieces, pdfLines(await page.getOperatorList(), pdfjs.OPS, view.transform));
         tables.push(boxes); rows.push(...toRows(pieces));
         continue;
       }
       // Hardly any text means the page is a picture, so read it with OCR.
+      if (want === "text") { pictures++; continue; }
       if (scans >= MAX_SCANS) { skipped++; continue; }
       scans++;
       reader ??= await startReader(say);
@@ -113,7 +166,7 @@ async function pdf(file: File, say: Say, picture: boolean): Promise<Result> {
       rows.push(...got.rows); tables.push(got.boxes);
       canvas.width = canvas.height = 0;
     }
-    return { pages: tables, rows, scanned: scans > 0, note: skipped > 0 ? `This file is long, so ${skipped} ${skipped === 1 ? "page was" : "pages were"} not read.` : "" };
+    return { pages: tables, rows, scanned: scans > 0, note: pictures > 0 ? `${pictures} ${pictures === 1 ? "page is a picture and was" : "pages are pictures and were"} not read. Add those as screenshots.` : skipped > 0 ? `This file is long, so ${skipped} ${skipped === 1 ? "page was" : "pages were"} not read.` : "" };
   } finally {
     await reader?.stop();
     await task.destroy();

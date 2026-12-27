@@ -1,7 +1,8 @@
+import base64
 import copy
 import json
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 from json import dumps
 
 import httpx
@@ -712,3 +713,80 @@ def test_long_travel_text_ends_on_a_word():
     text = "Overnight accommodation and resting spaces will be provided on campus for out-of-station participants during the whole duration of the hackathon and after it"
     value = text_facts(text, "u", "w")["travel"].value
     assert len(value) <= 140 and value.endswith("…") and text[len(value) - 1] == " "
+
+
+# ---------- timetable pictures sent to Gemini ----------
+
+PICTURE = base64.b64encode(b"\xff\xd8\xff\xe0 pretend picture").decode()
+SHEET = {"days": [
+    {"printed": "04-Jan-27", "weekday": "Monday", "date": "2027-01-04", "exams": [
+        {"group": "CSE", "subject": "26MA101BSL Calculus for Engineers"}, {"group": "ECE", "subject": "No Exam"}]},
+    {"printed": "05-Jan-27", "weekday": "Friday", "date": "2027-01-05", "exams": [{"group": "CSE", "subject": "26PH103BSL Engineering Physics"}]},
+    {"printed": "06-Jan-27", "weekday": "", "date": "2027-02-16", "exams": [{"group": "CSE", "subject": "Ethics"}]}]}
+
+
+def send(client, **change):
+    return client.post("/api/exams/read-picture", json={"pictures": [PICTURE], "agreed": True} | change)
+
+
+@pytest.fixture
+def sheet(gemini, monkeypatch):
+    gemini["said"] = copy.deepcopy(SHEET)
+    monkeypatch.setattr(ai, "timetable", lambda said, today, real=ai.timetable: real(said, date(2026, 12, 28)))
+    return gemini
+
+
+def test_picture_is_read_checked_and_not_saved(signed_in, sheet):
+    got = send(signed_in).json()["exams"]
+    assert [(e["title"], e["start"], e["group"]) for e in got] == [
+        ("Ethics", "", "CSE"),                                              # the date given isn't the one printed
+        ("26MA101BSL Calculus for Engineers", "2027-01-04", "CSE"), ("26PH103BSL Engineering Physics", "2027-01-05", "CSE")]
+    assert "couldn’t read this date" in got[0]["note"] and got[1]["note"] == "" and "says Friday, but this date is a Tuesday" in got[2]["note"]
+    assert signed_in.get("/api/exams").json() == []
+    sent = sheet["sent"][0]
+    assert sent["store"] is False and sent["input"][0]["data"] == PICTURE and "a@example.com" not in dumps(sent)
+
+
+@pytest.mark.parametrize("change", [{"agreed": False}, {"agreed": None}, {"pictures": []}, {"pictures": [PICTURE] * 5}, {"pictures": ["not base64!"]},
+                                    {"pictures": [base64.b64encode(b"<svg>").decode()]}, {"pictures": [PICTURE + "A" * 4_000_000]}])
+def test_picture_is_not_sent_without_a_yes_or_when_unfit(signed_in, sheet, change):
+    assert send(signed_in, **change).status_code == 422 and sheet["sent"] == []
+
+
+def test_picture_needs_sign_in_and_has_limits(client, signed_in, sheet):
+    assert [send(signed_in).status_code for _ in range(11)] == [200] * 10 + [429]
+    client.cookies.clear()
+    assert send(client).status_code == 401 and len(sheet["sent"]) == 10
+
+
+@pytest.mark.parametrize("status,done", [(500, "completed"), (429, "completed"), (200, "incomplete")])
+def test_picture_failure_is_plain(signed_in, sheet, status, done):
+    sheet["status"], sheet["done"] = status, done
+    assert send(signed_in).status_code == 503
+
+
+@pytest.mark.parametrize("said", [{}, {"days": None}, {"days": [{"printed": "x"}]}, {"days": [{"printed": 5, "date": None, "exams": "no"}]}])
+def test_odd_timetable_answers_are_no_exams(signed_in, sheet, said):
+    sheet["said"] = said
+    assert send(signed_in).json() == {"exams": []}
+
+
+def test_picture_reading_is_offered_only_with_a_key(signed_in, sheet, monkeypatch):
+    assert signed_in.get("/api/me").json()["picture_ai"] is True
+    monkeypatch.setattr(ai.settings, "gemini_api_key", "")
+    assert signed_in.get("/api/me").json()["picture_ai"] is False and send(signed_in).status_code == 503 and sheet["sent"] == []
+
+
+def test_a_busy_model_hands_over_to_the_next(signed_in, sheet, monkeypatch):
+    real = ai.httpx.post
+    def busy_first(url, json, headers, timeout):
+        reply = real(url, json, headers, timeout)
+        return httpx.Response(503) if len(sheet["sent"]) == 1 else reply
+    monkeypatch.setattr(ai.httpx, "post", busy_first)
+    assert len(send(signed_in).json()["exams"]) == 3
+    assert [b["model"] for b in sheet["sent"]] == ["gemini-3.5-flash-lite", "gemini-3.6-flash"]
+
+
+def test_a_refusal_is_not_retried(signed_in, sheet):
+    sheet["status"] = 429
+    assert send(signed_in).status_code == 503 and len(sheet["sent"]) == 1

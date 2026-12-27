@@ -54,12 +54,12 @@ Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend 
 | --- | --- |
 | `backend/app/fetch.py` | Opens links safely: public addresses only, size and time limits, follows robots.txt |
 | `backend/app/readers.py` | Turns a page into facts: Unstop, Devfolio, then general rules for other sites |
-| `backend/app/ai.py` | Optional: asks Gemini for details the rules missed, and keeps only answers the page's own words support |
+| `backend/app/ai.py` | Optional: asks Gemini for details the rules missed, and keeps only answers the page's own words support. Also reads timetable pictures students choose to send |
 | `backend/app/analysis.py` | Mismatches, organiser history, questions, clashes, changes |
 | `backend/app/service.py` | Saves reports, records changes, creates alerts |
 | `backend/app/main.py` | The web API, accounts and limits |
 | `frontend/src/` | The React site |
-| `frontend/src/readFile.ts` | Reads exam timetables (PDF, Excel, CSV, text, scans and photos) in the browser. Files are never uploaded |
+| `frontend/src/readFile.ts` | Reads exam timetables (PDF, Excel, CSV, text, scans and photos) in the browser. Files are not uploaded, except a picture the student agrees to send to Gemini |
 | `frontend/src/cleanPicture.ts` | Straightens scans and removes shadows and table lines before OCR |
 | `frontend/src/examDates.ts` | Finds exam names and dates in what was read |
 | `frontend/src/ocrText.ts` | Reads small print several times and lets the readings vote, using subject words and the sheet's own course-code pattern |
@@ -71,7 +71,7 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 
 - **Database:** a local file by default. Set `DATABASE_URL` for PostgreSQL.
 - **Email alerts:** fill in the `SMTP_` settings and `MAIL_FROM`. Without them, alerts appear only inside the app and password reset is off.
-- **AI:** set `GEMINI_API_KEY` to have Gemini fill in details the rules miss on sites other than Unstop and Devfolio. Without it, nothing is sent to Google. Read [Google's terms](https://ai.google.dev/gemini-api/terms) first: they limit use to adults and set rules for the free plan. Email addresses and phone numbers are removed from the page text before it is sent, where they can be recognised.
+- **AI:** set `GEMINI_API_KEY` to have Gemini fill in details the rules miss on sites other than Unstop and Devfolio. It also reads timetable pictures on the Exams page, but each picture is sent only after the student says yes. Without the key, nothing is sent to Google. Read [Google's terms](https://ai.google.dev/gemini-api/terms) first: they limit use to adults and set rules for the free plan. Email addresses and phone numbers are removed from the page text before it is sent, where they can be recognised.
 - **Re-checks:** saved events are re-read every `RECHECK_HOURS` while the backend runs. You can also run `python -m app.recheck` from a scheduler, with `RECHECK_HOURS=0`.
 
 ## Known limits

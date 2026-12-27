@@ -17,7 +17,7 @@ export type Report = {
   clashes: Clash[] | null; exam_count?: number; saved: boolean; checked_at: string; first_seen: string;
 };
 export type Fest = { title: string; events: { title: string; url: string; closes: string | null; open: boolean }[] };
-export type User = { email: string; verified: boolean; unread: number; email_alerts: boolean };
+export type User = { email: string; verified: boolean; unread: number; email_alerts: boolean; picture_ai?: boolean };
 export type Exam = { id: number; title: string; start: string; end: string };
 export type SavedEvent = { id: number; title: string; organiser: string; facts: Record<string, string>; deadline: string | null; days: [string, string][]; mismatches: number; clashes: number; changes: number; checked_at: string };
 export type AlertItem = { id: number; read: boolean; event_id: number; title: string; label: string; old: string; new: string; at: string };

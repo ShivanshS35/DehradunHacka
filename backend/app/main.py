@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import logging
@@ -6,6 +7,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -13,7 +15,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import analysis, auth, fetch, mail, service
+from . import ai, analysis, auth, fetch, mail, service
 from .config import settings
 from .db import Alert, Change, Event, Exam, RateLimit, Saved, SessionLocal, Snapshot, User, create_tables
 from .readers import WholeFest
@@ -178,7 +180,7 @@ class ResetIn(TokenIn):
 
 def me(db: Session, user: User) -> dict:
     unread = db.scalar(select(func.count()).select_from(Alert).where(Alert.user_id == user.id, ~Alert.read))
-    return {"email": user.email, "verified": user.verified, "unread": unread, "email_alerts": mail.enabled()}
+    return {"email": user.email, "verified": user.verified, "unread": unread, "email_alerts": mail.enabled(), "picture_ai": ai.available()}
 
 
 def start_session(response: Response, db: Session, user: User) -> dict:
@@ -359,6 +361,36 @@ def add_exam(body: ExamIn, user: User = Depends(need_user), db: Session = Depend
 
 class ExamsIn(BaseModel):
     exams: list[ExamIn] = Field(min_length=1, max_length=100)
+
+
+class PicturesIn(BaseModel):
+    pictures: list[str] = Field(min_length=1, max_length=4)
+    agreed: Literal[True]       # the person was asked, this time, whether to send these to Google
+
+    @field_validator("pictures")
+    @classmethod
+    def jpegs(cls, v: list[str]) -> list[str]:
+        if sum(map(len, v)) > 4_000_000:
+            raise ValueError("That picture is too big to send.")
+        for p in v:
+            try:
+                head = base64.b64decode(p, validate=True)[:3]
+            except ValueError:
+                head = b""
+            if head != b"\xff\xd8\xff":
+                raise ValueError("That isn't a picture we can send.")
+        return v
+
+
+@app.post("/api/exams/read-picture")
+def read_picture(body: PicturesIn, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    """Passes a timetable picture to Gemini. Nothing is stored here: the person confirms the exams first."""
+    limit(db, f"picture:{user.id}", 10, 3600)
+    limit(db, "picture:everyone", 300, 86400)
+    found = ai.read_timetable(body.pictures, date.today())
+    if found is None:
+        raise HTTPException(503, "Google's AI couldn't read it just now.")
+    return {"exams": found}
 
 
 @app.post("/api/exams/import")
