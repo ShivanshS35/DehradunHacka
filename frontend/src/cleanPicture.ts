@@ -1,9 +1,12 @@
-/** Prepares a scan or photo for OCR: evens the light, straightens the page and rubs out table lines. */
+/** Prepares a scan or photo for OCR: evens the light, straightens the page and lifts out the table lines. */
+import type { Line } from "./tables";
 
-export function cleanPicture(source: HTMLCanvasElement): HTMLCanvasElement {
+/** `lines` are the table's own lines, in the cleaned picture's pixels. */
+export function cleanPicture(source: HTMLCanvasElement): { canvas: HTMLCanvasElement; lines: Line[] } {
   const pen = source.getContext("2d", { willReadFrequently: true })!;
   const { width, height } = source;
   const picture = pen.getImageData(0, 0, width, height);
+  darkToLight(picture);
   evenLight(picture);
   pen.putImageData(picture, 0, 0);
   const angle = tilt(picture);
@@ -18,9 +21,30 @@ export function cleanPicture(source: HTMLCanvasElement): HTMLCanvasElement {
     p.setTransform(1, 0, 0, 1, 0, 0);
   }
   const p = out.getContext("2d", { willReadFrequently: true })!, flat = p.getImageData(0, 0, out.width, out.height);
-  eraseLines(flat);
+  const lines = liftLines(flat);
   p.putImageData(flat, 0, 0);
-  return out;
+  return { canvas: out, lines };
+}
+
+/** Light text on a dark patch, such as a coloured heading or a dark-mode screenshot, is flipped to dark on light. */
+function darkToLight({ data: d, width, height }: ImageData) {
+  const block = 16, cols = Math.ceil(width / block), rows = Math.ceil(height / block);
+  const mid = new Float32Array(cols * rows), high = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const seen: number[] = [];
+    for (let y = r * block; y < Math.min(height, (r + 1) * block); y += 2) for (let x = c * block; x < Math.min(width, (c + 1) * block); x += 2) { const i = (y * width + x) * 4; seen.push(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11); }
+    seen.sort((a, b) => a - b);
+    mid[r * cols + c] = seen[seen.length >> 1]; high[r * cols + c] = seen[Math.floor(seen.length * 0.98)];
+  }
+  const light = [...mid].sort((a, b) => a - b)[Math.floor(mid.length * 0.9)];
+  const limit = Math.max(light, 200) * 0.5;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    // Go by the neighbourhood, so a thick black letter isn't taken for a dark patch.
+    let dark = 0, all = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -2; dc <= 2; dc++) if (r + dr >= 0 && r + dr < rows && c + dc >= 0 && c + dc < cols) { all++; if (mid[(r + dr) * cols + c + dc] < limit) dark++; }
+    if (mid[r * cols + c] >= limit && !(high[r * cols + c] > limit && dark / all > 0.6) || dark / all < 0.45) continue;
+    for (let y = r * block; y < Math.min(height, (r + 1) * block); y++) for (let x = c * block; x < Math.min(width, (c + 1) * block); x++) { const i = (y * width + x) * 4; d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+  }
 }
 
 /** Dark text on white, whatever the shadows: each spot is compared with the paper around it. */
@@ -68,17 +92,26 @@ function tilt({ data: d, width, height }: ImageData): number {
   return best(rough - 0.5, rough + 0.5, 0.1);
 }
 
-/** Whitens dark runs too long to be part of a letter. */
-function eraseLines({ data: d, width, height }: ImageData) {
+/** Whitens dark runs too long to be part of a letter, and returns them as lines. */
+function liftLines({ data: d, width, height }: ImageData): Line[] {
+  const lines: Line[] = [];
   const long = Math.max(60, Math.round(Math.max(width, height) * 0.035));
   const dark = new Uint8Array(width * height), wipe = new Uint8Array(width * height);
   for (let i = 0; i < dark.length; i++) dark[i] = d[i * 4] < INK + 30 ? 1 : 0;
-  const scan = (count: number, length: number, index: (line: number, at: number) => number, side: number) => {
+  const scan = (count: number, length: number, index: (line: number, at: number) => number, side: number, level: boolean) => {
+    const near: Line[] = [];
     for (let line = 0; line < count; line++) {
       let from = -1, last = -9;
       for (let at = 0; at <= length; at++) {
         if (at < length && dark[index(line, at)]) { if (at - last > 3) from = at; last = at; }
         else if (from >= 0 && at - last > 3 || at === length) {
+          if (from >= 0 && last - from >= long) {
+            // A drawn line is a few pixels thick: rows of pixels that touch are one line.
+            const old = near.findLast(l => level ? line - l.y1 <= 4 && from <= l.x1 && last >= l.x0 : line - l.x1 <= 4 && from <= l.y1 && last >= l.y0);
+            if (old && level) { old.y1 = line; old.x0 = Math.min(old.x0, from); old.x1 = Math.max(old.x1, last); }
+            else if (old) { old.x1 = line; old.y0 = Math.min(old.y0, from); old.y1 = Math.max(old.y1, last); }
+            else near.push(level ? { x0: from, x1: last, y0: line, y1: line } : { x0: line, x1: line, y0: from, y1: last });
+          }
           if (from >= 0 && last - from >= long) for (let k = from; k <= last; k++) for (const s of [-side, side])
             // Outwards from the line through its soft edge, a few pixels at most.
             for (let n = 0, j = index(line, k); n <= 5 && j >= 0 && j < wipe.length && (n < 2 || d[j * 4] < 250); n++, j += s) wipe[j] = 1;
@@ -86,8 +119,10 @@ function eraseLines({ data: d, width, height }: ImageData) {
         }
       }
     }
+    for (const l of near) lines.push(level ? { ...l, y0: (l.y0 + l.y1) / 2, y1: (l.y0 + l.y1) / 2 } : { ...l, x0: (l.x0 + l.x1) / 2, x1: (l.x0 + l.x1) / 2 });
   };
-  scan(height, width, (y, x) => y * width + x, width);
-  scan(width, height, (x, y) => y * width + x, 1);
+  scan(height, width, (y, x) => y * width + x, width, true);
+  scan(width, height, (x, y) => y * width + x, 1, false);
   for (let i = 0; i < wipe.length; i++) if (wipe[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+  return lines;
 }

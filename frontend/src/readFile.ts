@@ -1,20 +1,37 @@
 /** Turns a timetable file into rows of text. Everything happens in the browser: the file is never uploaded. */
 import { cleanPicture } from "./cleanPicture";
-import { textRows, type Cell } from "./examDates";
+import { findExams, findInBoxes, textRows, type Cell, type Found } from "./examDates";
+import { boxUp, pdfLines, type Box, type Piece } from "./tables";
 
-export const ACCEPT = ".pdf,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp";
+export const ACCEPT = ".pdf,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.heic";
 const MAX_MB = 15, MAX_PAGES = 30, MAX_SCANS = 8;
 type Say = (text: string) => void;
-type Result = { rows: Cell[][]; scanned: boolean; note: string };
+/** `pages` holds the table boxes of each page; `rows` is everything as plain rows. */
+type Result = { pages: Box[][]; rows: Cell[][]; scanned: boolean; note: string };
 
-export async function readFile(file: File, say: Say): Promise<Result> {
+/** Reads a timetable and finds the exams in it. */
+export async function readExams(file: File, say: Say, today: string): Promise<{ found: Found[]; scanned: boolean; note: string }> {
+  const look = (r: Result) => { const boxed = findInBoxes(r.pages, today, r.scanned); return boxed.some(f => f.start) ? boxed : findExams(r.rows, today, r.scanned); };
+  let read = await readFile(file, say), found = look(read);
+  // Some scanner apps hide unreadable text behind the picture. If it held no dates, read the picture itself.
+  if (!found.some(f => f.start) && !read.scanned && /\.pdf$/i.test(file.name)) {
+    const again = await readFile(file, say, true), more = look(again);
+    if (more.length) { read = again; found = more; }
+  }
+  return { found, scanned: read.scanned, note: read.note };
+}
+
+/** Rows of a sheet as boxes, so branch columns and dates written once are understood. */
+const asBoxes = (rows: Cell[][]): Box[] => rows.flatMap((row, y) => row.filter(c => c.text.trim()).map(c => ({ text: c.text.trim(), x0: c.x, x1: c.x + 100, y0: y * 20, y1: y * 20 + 20 })));
+
+async function readFile(file: File, say: Say, picture = false): Promise<Result> {
   if (file.size > MAX_MB * 1e6) throw new Error(`That file is too big. Please use one under ${MAX_MB} MB.`);
   if (!file.size) throw new Error("That file is empty.");
   const kind = file.name.toLowerCase().split(".").pop() ?? "";
-  if (kind === "txt" || kind === "csv") return { rows: textRows(await plain(file)), scanned: false, note: "" };
-  if (kind === "xlsx") return { rows: await sheet(file), scanned: false, note: "" };
-  if (kind === "pdf") return pdf(file, say);
-  if (["png", "jpg", "jpeg", "webp"].includes(kind)) return photo(file, say);
+  if (kind === "txt" || kind === "csv") { const rows = textRows(await plain(file)); return { pages: rows.some(r => r.length > 2) ? [asBoxes(rows)] : [], rows, scanned: false, note: "" }; }
+  if (kind === "xlsx") { const sheets = await sheet(file); return { pages: sheets.map(asBoxes), rows: sheets.flat(), scanned: false, note: "" }; }
+  if (kind === "pdf") return pdf(file, say, picture);
+  if (["png", "jpg", "jpeg", "webp", "heic", "heif"].includes(kind)) return photo(file, say);
   if (kind === "xls") throw new Error("That’s an older Excel file. Open it, save it as .xlsx, then try again.");
   throw new Error("Please choose a PDF, Excel (.xlsx), CSV, text file or photo.");
 }
@@ -26,18 +43,17 @@ async function plain(file: File): Promise<string> {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
-async function sheet(file: File): Promise<Cell[][]> {
+async function sheet(file: File): Promise<Cell[][][]> {
   const { default: readSheets } = await import("read-excel-file/browser");
   let sheets;
   try { sheets = await readSheets(file); } catch { throw new Error("We couldn’t open that Excel file. Is it password-protected?"); }
-  return sheets.flatMap(s => s.data.slice(0, 2000).map(row => row.flatMap((v, i) => {
+  return sheets.map(s => s.data.slice(0, 2000).map(row => row.flatMap((v, i) => {
     // Excel stores dates as numbers; these arrive as midnight UTC.
     const text = v instanceof Date ? (v.getUTCFullYear() > 1950 ? v.toISOString().slice(0, 10) : "") : v == null ? "" : String(v);
     return text ? [{ text, x: i * 100 }] : [];
   })));
 }
 
-type Piece = { text: string; x: number; y: number; w: number; h: number };
 /** Pieces of text on a page to rows of cells: same height is a row, a wide gap starts a new cell. */
 export function toRows(pieces: Piece[], words = false): Cell[][] {
   const lines: Piece[][] = [];
@@ -56,7 +72,7 @@ export function toRows(pieces: Piece[], words = false): Cell[][] {
   });
 }
 
-async function pdf(file: File, say: Say): Promise<Result> {
+async function pdf(file: File, say: Say, picture: boolean): Promise<Result> {
   say("Opening the PDF…");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "/reader/pdf.worker.min.mjs";
@@ -66,16 +82,23 @@ async function pdf(file: File, say: Say): Promise<Result> {
     const doc = await task.promise.catch(e => {
       throw new Error(e?.name === "PasswordException" ? "That PDF has a password. Save a copy without one, then try again." : "We couldn’t open that PDF. It may be damaged.");
     });
-    const rows: Cell[][] = [], pages = Math.min(doc.numPages, MAX_PAGES);
+    const rows: Cell[][] = [], tables: Box[][] = [], pages = Math.min(doc.numPages, MAX_PAGES);
     let scans = 0, skipped = doc.numPages - pages;
     for (let n = 1; n <= pages; n++) {
       const page = await doc.getPage(n), view = page.getViewport({ scale: 1 });
       const pieces = (await page.getTextContent()).items.flatMap(t => {
         if (!("str" in t) || !t.str.trim()) return [];
         const [x, y] = view.convertToViewportPoint(t.transform[4], t.transform[5]);
-        return [{ text: t.str, x, y, w: t.width, h: t.height || 10 }];
+        // Turned text (a side heading) would land in the wrong box.
+        if (Math.abs(t.transform[1]) > Math.abs(t.transform[0])) return [];
+        const h = t.height || 10;
+        return [{ text: t.str, x, y: y - h * 0.35, w: t.width, h }];
       });
-      if (pieces.reduce((sum, p) => sum + p.text.trim().length, 0) >= 25) { rows.push(...toRows(pieces)); continue; }
+      if (pieces.reduce((sum, p) => sum + p.text.trim().length, 0) >= 25 && !picture) {
+        const { boxes } = boxUp(pieces, pdfLines(await page.getOperatorList(), pdfjs.OPS, view.transform));
+        tables.push(boxes); rows.push(...toRows(pieces));
+        continue;
+      }
       // Hardly any text means the page is a picture, so read it with OCR.
       if (scans >= MAX_SCANS) { skipped++; continue; }
       scans++;
@@ -85,10 +108,11 @@ async function pdf(file: File, say: Say): Promise<Result> {
       const canvas = document.createElement("canvas");
       canvas.width = big.width; canvas.height = big.height;
       await page.render({ canvas, viewport: big }).promise;
-      rows.push(...await reader.read(canvas));
+      const got = await reader.read(canvas);
+      rows.push(...got.rows); tables.push(got.boxes);
       canvas.width = canvas.height = 0;
     }
-    return { rows, scanned: scans > 0, note: skipped > 0 ? `This file is long, so ${skipped} ${skipped === 1 ? "page was" : "pages were"} not read.` : "" };
+    return { pages: tables, rows, scanned: scans > 0, note: skipped > 0 ? `This file is long, so ${skipped} ${skipped === 1 ? "page was" : "pages were"} not read.` : "" };
   } finally {
     await reader?.stop();
     await task.destroy();
@@ -97,7 +121,7 @@ async function pdf(file: File, say: Say): Promise<Result> {
 
 async function photo(file: File, say: Say): Promise<Result> {
   let image: ImageBitmap;
-  try { image = await createImageBitmap(file); } catch { throw new Error("We couldn’t open that picture. Try a PNG or JPG."); }
+  try { image = await createImageBitmap(file); } catch { throw new Error(/\.hei[cf]$/i.test(file.name) ? "This browser can’t open iPhone HEIC photos. Take a screenshot of it, or save it as JPG, then try again." : "We couldn’t open that picture. Try a PNG or JPG."); }
   // OCR reads small print better when it is enlarged, and huge photos only slow it down.
   const scale = Math.min(3, Math.max(0.2, 2400 / Math.max(image.width, image.height)));
   const canvas = document.createElement("canvas");
@@ -107,10 +131,10 @@ async function photo(file: File, say: Say): Promise<Result> {
   pen.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
   const reader = await startReader(say);
-  try { say("Reading the picture…"); return { rows: await reader.read(canvas), scanned: true, note: "" }; } finally { await reader.stop(); }
+  try { say("Reading the picture…"); const { rows, boxes } = await reader.read(canvas); return { pages: [boxes], rows, scanned: true, note: "" }; } finally { await reader.stop(); }
 }
 
-type Reader = { read: (canvas: HTMLCanvasElement) => Promise<Cell[][]>; stop: () => Promise<unknown> };
+type Reader = { read: (canvas: HTMLCanvasElement) => Promise<{ rows: Cell[][]; boxes: Box[] }>; stop: () => Promise<unknown> };
 async function startReader(say: Say): Promise<Reader> {
   say("Getting the text reader ready. The first time takes a little longer…");
   const { createWorker, OEM, PSM } = await import("tesseract.js");
@@ -122,15 +146,41 @@ async function startReader(say: Say): Promise<Reader> {
   return {
     stop: () => worker.terminate(),
     async read(picture) {
-      const canvas = cleanPicture(picture);
-      const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
-      const words = (data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => {
-        const h = l.bbox.y1 - l.bbox.y0;
-        return l.words.filter(w => w.confidence > 25).map(w => ({ text: w.text, x: w.bbox.x0, y: (l.bbox.y0 + l.bbox.y1) / 2, w: w.bbox.x1 - w.bbox.x0, h }));
-      })));
+      const look = async (turned: HTMLCanvasElement) => {
+        const { canvas, lines } = cleanPicture(turned);
+        const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
+        const words = (data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => {
+          const h = l.bbox.y1 - l.bbox.y0;
+          return l.words.filter(w => w.confidence > 25).map(w => ({ text: w.text, sure: w.confidence, x: w.bbox.x0, y: (w.bbox.y0 + w.bbox.y1) / 2, line: (l.bbox.y0 + l.bbox.y1) / 2, w: w.bbox.x1 - w.bbox.x0, h }));
+        })));
+        return { canvas, lines, words, clear: words.filter(w => w.sure > 70 && /[a-z\d]{3}/i.test(w.text)).length };
+      };
+      let best = await look(picture);
+      // Few clear words usually means the page is on its side or upside down.
+      for (const turn of [90, 270, 180]) {
+        if (best.clear >= 12) break;
+        say("Turning the page to read it…");
+        const next = await look(rotate(picture, turn));
+        if (next.clear > best.clear) best = next;
+      }
       // Bring sizes back to about one unit per screen point, as in a normal PDF.
-      const k = 800 / canvas.width;
-      return toRows(words.map(w => ({ ...w, x: w.x * k, y: w.y * k, w: w.w * k, h: w.h * k })), true);
+      const k = 800 / best.canvas.width;
+      const words = best.words.map(w => ({ text: fixDigits(w.text), x: w.x * k, y: w.line * k, w: w.w * k, h: w.h * k }));
+      const lines = best.lines.map(l => ({ x0: l.x0 * k, y0: l.y0 * k, x1: l.x1 * k, y1: l.y1 * k }));
+      return { rows: toRows(words, true), boxes: boxUp(words, lines).boxes };
     },
   };
+}
+
+/** OCR mixes up O and 0, or l and 1. Inside something shaped like a date, only digits make sense. */
+export const fixDigits = (text: string) => /^[\dOolI|SB]{1,2}([-/.])[\dOolI|SB]{1,2}\1[\dOolI|SB]{2,4}[,.)]?$/.test(text) && /\d/.test(text)
+  ? text.replace(/[Oo]/g, "0").replace(/[lI|]/g, "1").replace(/S/g, "5").replace(/B/g, "8") : text;
+
+function rotate(source: HTMLCanvasElement, turn: number): HTMLCanvasElement {
+  const out = document.createElement("canvas"), side = turn !== 180;
+  out.width = side ? source.height : source.width; out.height = side ? source.width : source.height;
+  const pen = out.getContext("2d", { willReadFrequently: true })!;
+  pen.translate(out.width / 2, out.height / 2); pen.rotate(turn * Math.PI / 180);
+  pen.drawImage(source, -source.width / 2, -source.height / 2);
+  return out;
 }

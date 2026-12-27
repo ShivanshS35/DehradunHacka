@@ -5,7 +5,7 @@ import { api, safe, type Report } from "../../api";
 import { useSession } from "@/lib/session";
 import { Notice, Problem } from "../notice";
 import { Button } from "../ui/button";
-import { AnswerGrid, MoreFacts } from "./answer-grid";
+import { AnswerGrid } from "./answer-grid";
 import { ChangeLog } from "./change-log";
 import { ClashTimeline } from "./clash-timeline";
 import { Community } from "./community";
@@ -48,7 +48,7 @@ export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report
     </div>
     <SummaryBanner r={r} />
     <h2 className="sr-only">Answers</h2>
-    <div id="answers" className="mt-3"><AnswerGrid r={r} /><MoreFacts r={r} /></div>
+    <div id="answers" className="mt-3"><AnswerGrid r={r} /></div>
     <h2 className="sr-only">Evidence</h2>
     <div className="mt-3 grid gap-3"><Plan r={r} /><ClashTimeline r={r} />
       <Evidence r={r} />
