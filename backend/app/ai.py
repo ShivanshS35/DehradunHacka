@@ -15,7 +15,7 @@ from datetime import date, timedelta
 import httpx
 
 from .config import settings
-from .facts import AMOUNT, DATE, LABELS, Fact, amount, money, parse_date, show_date, show_range, show_team, squash
+from .facts import AMOUNT, DATE, LABELS, Fact, amount, money, parse_date, show_date, show_range, show_team, squash, step
 
 log = logging.getLogger("hackcheck")
 API = "https://generativelanguage.googleapis.com/v1beta/interactions"
@@ -39,6 +39,8 @@ Each quote must be copied exactly from the page, be the shortest one that contai
 - prize: the total prize money in Indian rupees, as a plain number (5 lakh is 500000).
 - venue: place is the name exactly as the page writes it.
 - eligibility: who may take part. Leave out team size and how to register.
+- steps: the event's stages in order, such as registration, each round, results and the final, each with its dates.
+- prizes: what each place wins, only if the page gives separate prizes. amount is in Indian rupees.
 - travel: whether travel, food or stay is covered for participants, or what it costs them. Prefer words about stay and its price."""
 
 
@@ -66,6 +68,11 @@ _ABOUT = {
                               r"|individual|years?\s+old|\b18\b|\bUG\b|\bPG\b", re.I),
     "travel": re.compile(r"travel|transport|\bbus|accommod|\bstay|hostel|lodging|\bbeds?\b|\brooms?\b|food|meal|lunch|dinner|snacks|reimburs", re.I),
 }
+_EXTRAS = {
+    "steps": {"type": "array", "items": _object(title={"type": "string"}, start=_DAY, end=_DAY)},
+    "prizes": {"type": "array", "items": _object(rank={"type": "string"}, amount=_INT)},
+}
+
 _CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+|\+\d[\d\s-]{8,14}\d|(?<!\d)0?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 
 
@@ -78,20 +85,20 @@ def clean(text: str) -> str:
     return _CONTACT.sub("[contact]", text)[:MAX_CHARS]
 
 
-def extract(text: str, url: str, where: str, wanted: list[str]) -> dict[str, Fact] | None:
-    """Facts for the wanted fields, or None if Gemini couldn't be asked."""
+def extract(text: str, url: str, where: str, wanted: list[str]) -> tuple[dict[str, Fact], list[dict], list[dict]] | None:
+    """Facts for the wanted fields, timeline steps and prizes, or None if Gemini couldn't be asked."""
     global _paused_until
     if not available() or time.monotonic() < _paused_until:
         return None
     text = clean(text)
-    shapes = {k: v for k, v in _SHAPES.items() if k in wanted or (k == "free" and "fee" in wanted)}
+    shapes = {k: v for k, v in _SHAPES.items() if k in wanted or (k == "free" and "fee" in wanted)} | _EXTRAS
     body = {
         "model": settings.gemini_model,
         "system_instruction": RULES,
         "input": f"Fields to look for: {', '.join(shapes)}\n\n<page>\n{text}\n</page>",
         "response_format": {"type": "text", "mime_type": "application/json",
                             "schema": {"type": "object", "properties": shapes}},
-        "generation_config": {"thinking_level": "minimal", "max_output_tokens": 3000},
+        "generation_config": {"thinking_level": "minimal", "max_output_tokens": 5000},
         "store": False,
     }
     try:
@@ -110,7 +117,9 @@ def extract(text: str, url: str, where: str, wanted: list[str]) -> dict[str, Fac
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
         log.warning("Gemini couldn't be read: %s", type(e).__name__)
         return None
-    return check(said, text, url, where, wanted)
+    if not isinstance(said, dict):
+        return None
+    return check(said, text, url, where, wanted), steps(said, text), prizes(said, text)
 
 
 # ---------- never take the model's word for it ----------
@@ -189,6 +198,34 @@ def _fees(items: list, text: str, url: str, where: str) -> Fact | None:
     if not shown:
         return None
     return Fact(" or ".join(v for _, (v, _) in shown), ",".join(k for k, _ in shown), url, where, shown[-1][1][1][:200], "ai")
+
+
+def steps(said: dict, text: str) -> list[dict]:
+    out = []
+    for d in (said.get("steps") or [])[:15]:
+        try:
+            quote, title = squash(d["quote"]), squash(d["title"])[:80]
+            if len(quote) > 300 or not on_page(quote, text) or not on_page(title, text):
+                continue
+            a = _day(d["start"], quote, text)
+            b = _day(d["end"], quote, text) if d.get("end") else a
+            if a and b and timedelta(0) <= b - a <= timedelta(days=200) and not any(s["title"].lower() == title.lower() for s in out):
+                out.append(step(title, parse_date(a.isoformat()), parse_date(b.isoformat()), by="ai"))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out if len(out) >= 2 else []
+
+
+def prizes(said: dict, text: str) -> list[dict]:
+    out = []
+    for d in (said.get("prizes") or [])[:10]:
+        try:
+            quote, rank, cash = squash(d["quote"]), squash(d["rank"])[:60], d["amount"]
+            if len(quote) <= 300 and on_page(quote, text) and cash > 0 and cash in _rupees(quote) and _plain(rank) in _plain(text):
+                out.append({"rank": rank[0].upper() + rank[1:], "amount": cash, "credit": 0, "detail": "", "by": "ai"})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out if len(out) >= 2 else []
 
 
 def check(said: dict, text: str, url: str, where: str, wanted: list[str]) -> dict[str, Fact]:

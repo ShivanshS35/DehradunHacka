@@ -36,6 +36,7 @@ function rate(r: Report): Verdict {
   const soft = clashes.filter(c => !isHard(c));
   const missing = r.questions.missing;
   const extra = hiddenFee(r);
+  const early = r.mismatches.filter(m => m.early);      // sources agree here: the dates themselves are the trap
   const conflicts = r.mismatches.length + hard.length;
   const lesser = r.changes.length + soft.length;
   const issues = conflicts + lesser;
@@ -45,7 +46,8 @@ function rate(r: Report): Verdict {
   const once = (f: Finding) => !seen.has(f.id) && !!seen.add(f.id);
   const findings: Finding[] = [
     ...(hasClosed(r) ? [{ id: "closed", label: "Registration", state: "closed", tone: "critical" as Tone, target: PLACE.deadline }] : []),
-    ...r.mismatches.map(m => ({ id: "m-" + m.field, label: m.label, state: extra && m.field === "fee" ? "extra cost" : "mismatch", tone: (extra && m.field === "fee" ? "critical" : "mismatch") as Tone, target: PLACE[m.field] ?? "answers" })),
+    ...early.map(m => ({ id: "early", label: m.label, state: "check", tone: "mismatch" as Tone, target: r.timeline?.length ? "timeline" : PLACE.deadline })),
+    ...r.mismatches.filter(m => !m.early).map(m => ({ id: "m-" + m.field, label: m.label, state: extra && m.field === "fee" ? "extra cost" : "mismatch", tone: (extra && m.field === "fee" ? "critical" : "mismatch") as Tone, target: PLACE[m.field] ?? "answers" })),
     ...hard.map(c => ({ id: "h-" + c.with, label: c.with, state: "clash", tone: "critical" as Tone, target: "clashes" })),
     ...soft.map(c => ({ id: "s-" + c.with, label: c.with, state: "on closing day", tone: "mismatch" as Tone, target: "clashes" })),
     ...r.changes.map(c => ({ id: "c-" + c.field, label: c.label, state: "changed", tone: "mismatch" as Tone, target: PLACE[c.field] ?? "changes" })),
@@ -53,14 +55,15 @@ function rate(r: Report): Verdict {
   ].filter(once);
 
   const headline =
-    issues && issues === r.mismatches.length ? `${count(issues, "mismatch", "mismatches")} found`
+    issues && !early.length && issues === r.mismatches.length ? `${count(issues, "mismatch", "mismatches")} found`
       : issues ? `${count(issues, "issue")} found`
         : missing.length ? `${count(missing.length, "detail")} missing`
           : "No problems found";
 
   if (extra) return { level: "high", risk: "High risk", tone: "critical", headline, findings, reason: "The listing says free, but a fee shows up elsewhere." };
   if (conflicts >= 3) return { level: "high", risk: "High risk", tone: "critical", headline, findings, reason: "Three or more details don’t match or clash with your dates." };
-  if (conflicts) return { level: "medium", risk: "Medium risk", tone: "mismatch", headline, findings, reason: hard.length && r.mismatches.length ? "Some details don’t match, and the dates clash with yours." : hard.length ? "The dates clash with something you’ve already got on." : "Some details don’t match between sources." };
+  if (conflicts && conflicts === early.length) return { level: "medium", risk: "Medium risk", tone: "mismatch", headline, findings, reason: "You can register after the first round has closed. Ask if you could still take part." };
+  if (conflicts) return { level: "medium", risk: "Medium risk", tone: "mismatch", headline, findings, reason: hard.length && early.length === r.mismatches.length && early.length ? "The first round closes before registration does, and the dates clash with yours." : hard.length && r.mismatches.length ? "Some details don’t match, and the dates clash with yours." : hard.length ? "The dates clash with something you’ve already got on." : "Some details don’t match between sources." };
   // Saying "low risk" after comparing nothing would be a guess.
   if (!r.compared.length) return { level: "unknown", risk: "Not compared", tone: "neutral", headline, findings, reason: "We had only one source for this event, so there was nothing to check it against." };
   if (lesser || missing.length) return { level: "low", risk: "Low risk", tone: lesser ? "mismatch" : "neutral", headline, findings, reason: lesser ? "Nothing conflicts, but check what has moved." : "Nothing conflicts, but some details aren’t stated." };

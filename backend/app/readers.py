@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import textwrap
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from . import ai, fetch, socials
-from .facts import AMOUNT, DATE, LABELS, Fact, Reading, Round, amount, money, parse_date, show_date, show_range, show_team, squash
+from .facts import AMOUNT, DATE, LABELS, Fact, Reading, Round, amount, money, parse_date, show_date, show_range, show_team, squash, step
 
 
 def html_text(html: str) -> str:
@@ -17,7 +18,9 @@ def html_text(html: str) -> str:
     for tag in soup(["script", "style", "noscript", "template"]):
         tag.decompose()
     lines = (squash(line) for line in soup.get_text("\n").splitlines())
-    return "\n".join(line for line in lines if line)
+    text = "\n".join(line for line in lines if line)[:400_000]
+    # No real word is this long. Left alone, one could keep the patterns below busy for minutes.
+    return re.sub(r"\S{200,}", lambda m: m[0][:200], text)
 
 
 # ---------- rules for plain text ----------
@@ -71,6 +74,59 @@ def fee_fact(text: str, url: str, where: str, own_site: bool = False) -> Fact | 
         return Fact(" or ".join(v for v, _ in shown), ",".join(fees), url, where, shown[-1][1])
     if m := _NO_FEE.search(text):
         return Fact("Free", "0", url, where, squash(text[max(0, m.start() - 30):m.end() + 30])[:160])
+    return None
+
+
+_RANK = (r"((?:(?:1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth)\s+(?:prize|place|position|rank|runners?[\s-]*up|winner)s?"
+         r"|(?:1st|2nd|3rd)(?=\s*[:\-–—)]|\s*$)|(?:overall\s+|grand\s+)?(?:winners?|champions?)(?:\s+team)?(?=\s*[:\-–—(]|\s*$)|runners?[\s-]*up|grand\s+prize|consolation\s+prizes?))")
+_RANK_THEN_CASH = re.compile(_RANK + r"[^₹\n\d]{0,25}\n?[^₹\n\d]{0,12}" + AMOUNT, re.I | re.M)
+_CASH_THEN_RANK = re.compile(AMOUNT + r"\s*(?:/-)?\s*(?:\(|for\s+(?:the\s+)?|[-–—:]\s*)" + _RANK.replace(r"(?=\s*[:\-–—)]|\s*$)", r"(?=\s*[:\-–—),]|\s*$)"), re.I | re.M)
+
+
+def prize_rows(text: str) -> list[dict]:
+    """Prizes given place by place in plain text. One alone may be a stray mention, so it takes two."""
+    rows: dict[str, dict] = {}
+    before = [(m, amount(m), m[3]) for m in _CASH_THEN_RANK.finditer(text)]
+    taken = [m.span() for m, _, _ in before]
+    after = []
+    for m in _RANK_THEN_CASH.finditer(text):
+        if not any(a < m.end() and m.start() < b for a, b in taken):
+            cash = re.search(AMOUNT, m[0], re.I)
+            after.append((m, amount(cash), m[1]))
+    for m, cash, rank in sorted(before + after, key=lambda x: x[0].start()):
+        rank = squash(rank).replace("-", " ")
+        key = re.sub(r"\W|prize|place|position|rank|team|s$", "", rank.lower().replace("first", "1st").replace("second", "2nd").replace("third", "3rd"))
+        if cash > 0 and key not in rows:
+            rank += " prize" if re.fullmatch(r"\d(?:st|nd|rd|th)", rank) else ""
+            rows[key] = {"rank": rank[0].upper() + rank[1:], "amount": int(cash), "credit": 0, "detail": "", "by": ""}
+    return list(rows.values())[:8] if len(rows) >= 2 else []
+
+
+_CREDIT = r"(?:credits?|vouchers?|coupons?|goodies|swags?|merch\w*|courses?|subscriptions?|incubation|mentorship|scholarships?|discounts?)"
+
+
+def not_cash(total: int, detail: str) -> int:
+    """How much of a prize is credits or vouchers, going by the organiser's own note beside it."""
+    found = 0
+    for m in re.finditer(r"([\d,]*\d)\s*(k\b|lakhs?|l\b)?\s*(?:/-\s*)?(?:worth\s+(?:of\s+)?)?((?:[a-z]+\s+){0,2}?)" + _CREDIT + r"\b", detail, re.I):
+        if not re.search(r"\bcash\b", m[3], re.I):
+            n = int(int(m[1].replace(",", "")) * {"k": 1e3, "l": 1e5}.get((m[2] or " ")[0].lower(), 1))
+            found += n if n >= 100 else 0       # "top 10 get vouchers" is not ten rupees
+    return found if 0 < found <= total else 0
+
+
+# "The second round will be paid", with no amount: still a cost worth asking about.
+_PAID_LATER = re.compile(
+    r"(?:\b(?:offline|final|finale|2nd|second|3rd|third|next|on-?site|round\s*(?:2|3|two|three))\b[^.\n]{0,60}\b(?:will\s+be|is|are)\s+(?:a\s+)?(?:paid|chargeable)\b"
+    r"|\b(?:offline|final|2nd|second|on-?site)\s+(?:round|finale?|event)\s*\(?\s*(?:is\s+)?paid\b"
+    r"|\b(?:registration|entry|participation|confirmation)\s+(?:fees?|charges?)\s+(?:will|shall|to)\s+be\s+(?:paid|informed|announced|communicated|shared|charged|collected|applicable))", re.I)
+
+
+def paid_later(text: str, url: str, where: str) -> Fact | None:
+    for m in _PAID_LATER.finditer(text):
+        around = text[max(0, m.start() - 60):m.end() + 40]
+        if not re.search(r"prize|stipend|intern|winner|reward|salary|refund|not\s+(?:be\s+)?paid|un-?paid|no\s+(?:registration|entry)", around, re.I):
+            return Fact("A later round is paid, amount not given", "?", url, where, squash(around)[:200])
     return None
 
 
@@ -128,9 +184,9 @@ def text_facts(text: str, url: str, where: str, own_site: bool = False) -> dict[
                 break
         add("dates", show_range(a, b), f"{a.date()}/{b.date()}", m)
 
-    m = re.search(r"[^\n.?]{0,80}\b(?:travel|accommodation|lodging|stay)\b[^\n.?]{0,60}\b(?:not\s+)?(?:covered|provided|reimburse\w*|included|borne|arranged|free)\b[^\n.?]{0,60}(?![^\n.]*\?)", text, re.I)
+    m = re.search(r"[^\n.?]{0,80}\b(?:travel|accommodation|lodging|stay)\b[^\n.?]{0,60}\b(?:not\s+)?(?:covered|provided|reimburse\w*|included|borne|arranged|free)\b[^\n.?]{0,200}(?![^\n.]*\?)", text, re.I)
     if m:
-        add("travel", squash(m[0])[:140], squash(m[0]).lower()[:140], m)
+        add("travel", textwrap.shorten(squash(m[0]), 140, placeholder="…"), squash(m[0]).lower()[:140], m)
     return found
 
 
@@ -182,6 +238,12 @@ def read_fest(fest_id: str):
     raise WholeFest(squash(data["name"])[:150], (still + over)[:100])
 
 
+def _brief(text: str) -> str:
+    """A round's note without its links and pointing hands."""
+    lines = (squash(re.sub(r"https?://\S+|[\U0001F446-\U0001F449]", " ", line)) for line in text.splitlines())
+    return " ".join(line if line[-1] in ".:;,!?" else line + "." for line in lines if line)
+
+
 def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
     """Returns what the listing's form says and, separately, what its description says."""
     data = unstop_json(f"competition/{event_id}")
@@ -216,8 +278,18 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
         add("venue", value, value.lower(), squash(", ".join(x for x in (place.get("address"), city) if x))[:160])
     prizes = [float(p.get("cash") or 0) for p in c.get("prizes") or [] if p.get("currencyCode", "INR") == "INR"]
     prize_text = squash(str(c.get("overall_prizes") or ""))
+    for p in c.get("prizes") or []:
+        cash, detail = int(float(p.get("cash") or 0)) if p.get("currencyCode", "INR") == "INR" else 0, squash(str(p.get("others") or ""))[:300]
+        rank = squash(str(p.get("rank") or "Prize")).strip(" :-")
+        rank = {"1": "1st prize", "2": "2nd prize", "3": "3rd prize"}.get(rank, f"{rank}th prize" if rank.isdigit() else rank)
+        extra = [n for flag, n in (("certificate", "Certificate"), ("pre_placement_internship", "Internship interview"), ("pre_placement_opportunity", "Job interview")) if p.get(flag)]
+        if cash or detail or extra:
+            out.prizes.append({"rank": rank[:80], "amount": cash or None, "credit": not_cash(cash, detail),
+                               "detail": (detail[:160] or " + ".join(extra)) if detail.lower() != rank.lower() else "", "by": ""})
     if sum(prizes):
-        add("prize", money(sum(prizes)), str(int(sum(prizes))), prize_text[:160] or "Total of the listed prizes")
+        credit = sum(p["credit"] for p in out.prizes)
+        split = f" ({money(sum(prizes) - credit)} in cash)" if 0 < credit < sum(prizes) else " (none of it cash)" if credit else ""
+        add("prize", money(sum(prizes)) + split, str(int(sum(prizes))), prize_text[:160] or "Total of the listed prizes")
     elif prize_text:
         text = prize_text[:120].rstrip(" ,;:")
         add("prize", money(float(text)) if text.isdigit() else text, text.lower(), "Prizes")
@@ -233,6 +305,10 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
         notes.append(html_text(raw[-1]))
         if info.get("title"):
             out.rounds.append(Round(squash(info["title"])[:120], info.get("start_date"), info.get("end_date")))
+            out.timeline.append(step(out.rounds[-1].title, parse_date(info.get("start_date")), parse_date(info.get("end_date")), _brief(notes[-1])))
+    opens, closes = parse_date(regn.get("start_regn_dt")), parse_date(regn.get("end_regn_dt"))
+    if opens or closes:
+        out.timeline.insert(0, step("Registration", opens, closes))
     last = out.rounds[-1] if out.rounds else None
     a, b = (parse_date(last.start), parse_date(last.end)) if last else (parse_date(c.get("start_date")), parse_date(c.get("end_date")))
     if a or b:
@@ -247,6 +323,10 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
     # Later fees are often mentioned only inside a round's own notes.
     if fee := fee_fact(details + "\n" + "\n".join(notes), url, "Unstop description"):
         described["fee"] = fee
+    elif fee := paid_later(details + "\n" + "\n".join(notes), url, "Unstop description"):
+        described["fee"] = fee
+    if not any(p["amount"] for p in out.prizes):
+        out.prizes = prize_rows(details) or out.prizes
     if "travel" in described:
         out.facts["travel"] = described.pop("travel")
     inside = Reading(out.title, out.organiser, url, "Unstop description", described) if described else None
@@ -293,6 +373,11 @@ def read_devfolio(page: fetch.Page) -> tuple[Reading, Reading | None] | None:
         a, b = a or b, b or a
         add("dates", show_range(a, b), f"{a.date()}/{b.date()}", "Runs from")
         out.rounds.append(Round("Hackathon", a.isoformat(), b.isoformat()))
+    plan = h.get("settings") or {}
+    if (opens := local(plan.get("reg_starts_at"))) or plan.get("reg_ends_at"):
+        out.timeline.append(step("Applications", opens, local(plan.get("reg_ends_at"))))
+    if a:
+        out.timeline.append(step("Hackathon", a, b))
     text = html_text(page.text)
     if re.search(r"registration\s+costs\?\s*nada\b", text, re.I):
         add("fee", "Free", "0", "Registration costs? Nada.")
@@ -300,6 +385,7 @@ def read_devfolio(page: fetch.Page) -> tuple[Reading, Reading | None] | None:
         out.facts.setdefault(name, fact)
     out.socials = socials.find([v for v in (h.get("settings") or {}).values() if isinstance(v, str)]
                                + [str(h.get("desc") or "")], page.url, where)
+    out.prizes = prize_rows(html_text(str(h.get("desc") or ""))) or prize_rows(text)
     described = text_facts(html_text(str(h.get("desc") or "")), page.url, "Devfolio description")
     return out, Reading(title, "", page.url, "Devfolio description", described) if described else None
 
@@ -358,9 +444,27 @@ def read_html(page: fetch.Page) -> Reading:
         if row["link"] in edge:
             row["where"] = f"{host}, site menu or footer"
     out.socials = socials.merge([s for s in out.socials if s["link"] not in edge], out.socials)
+    out.prizes = prize_rows(text)
     out.links = list(dict.fromkeys(urljoin(page.url, a["href"]) for a in soup.find_all("a", href=True)
                                    if a["href"].startswith("http") and host not in a["href"]))[:20]
     return out
+
+
+def add_known_dates(out: Reading) -> None:
+    """Puts the registration deadline and event days into the timeline, unless a step already covers them."""
+    deadline = out.facts.get("deadline")
+    for i, s in enumerate(out.timeline):
+        # "Registration, 8 Nov" beside a known deadline is the day it opened, not all of it.
+        if deadline and s["start"] == s["end"] and (s["start"] or "9")[:10] < deadline.key and re.match(r"(?:registrations?|applications?)\b(?!.*clos)", s["title"], re.I):
+            out.timeline[i] = step(s["title"], parse_date(s["start"]), parse_date(deadline.key), s["note"], s["by"])
+
+    def has(day):
+        return any(day in ((s["start"] or "")[:10], (s["end"] or "")[:10]) for s in out.timeline)
+    if (f := out.facts.get("deadline")) and not has(f.key):
+        out.timeline.append(step("Registration closes", None, parse_date(f.key), by=f.by))
+    if (f := out.facts.get("dates")) and "/" in f.key and not has(f.key.split("/")[0]):
+        out.timeline.append(step("Event days", *map(parse_date, f.key.split("/")), by=f.by))
+    out.timeline.sort(key=lambda s: (s["end"] or s["start"] or "9")[:10])
 
 
 def fill_gaps(out: Reading, text: str, known: dict) -> None:
@@ -370,15 +474,16 @@ def fill_gaps(out: Reading, text: str, known: dict) -> None:
     like the organiser changed something.
     """
     wanted = [name for name in LABELS if name not in out.facts]
-    if not ai.available() or not wanted or len(text) < 100:
+    if not ai.available() or len(text) < 100:
         return
     before = {n: Fact(**f) for n, f in known.get("facts", {}).items() if n in wanted and f.get("by") == "ai"}
     text = ai.clean(text)
     seen = hashlib.sha256(" ".join([ai.RULES, *wanted, text]).encode()).hexdigest()
     if known.get("seen") == seen:
         found, out.seen = before, seen
+        steps, prizes = ([x for x in known.get(k) or [] if x.get("by") == "ai"] for k in ("timeline", "prizes"))
     else:
-        found = ai.extract(text, out.url, out.where, wanted)
+        found, steps, prizes = ai.extract(text, out.url, out.where, wanted) or (None, [], [])
         still = {n: f for n, f in before.items() if ai.on_page(f.quote, text)}
         if found is None:
             found = still
@@ -387,6 +492,8 @@ def fill_gaps(out: Reading, text: str, known: dict) -> None:
             if "venue" in found and "venue" in still:       # the one watched detail that is free wording
                 found["venue"] = still["venue"]
     out.facts |= found
+    out.timeline += steps
+    out.prizes = out.prizes or prizes
 
 
 def read_link(url: str, known: dict | None = None) -> tuple[Reading, Reading | None]:
@@ -414,6 +521,7 @@ def read_link(url: str, known: dict | None = None) -> tuple[Reading, Reading | N
         raise failed
     if not reading.rounds and "/" in (dates := reading.facts["dates"].key if "dates" in reading.facts else ""):
         reading.rounds.append(Round("Event", *dates.split("/")))
+    add_known_dates(reading)
     return reading, None
 
 

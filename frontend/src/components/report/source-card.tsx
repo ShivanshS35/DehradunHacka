@@ -18,6 +18,7 @@ export function SourceCard({ r }: { r: Report }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const list = sources(r);
+  const differ = r.mismatches.filter(m => !m.early).length;
   const compared = list.filter(s => s.compared).map(s => s.where);
 
   async function compare(e: FormEvent) {
@@ -35,7 +36,7 @@ export function SourceCard({ r }: { r: Report }) {
       <div className="min-w-0 flex-1"><p className="text-[0.9375rem] font-medium"><External href={r.id ? s.url : undefined}>{s.where}</External></p>
         <p className="text-sm text-muted-foreground">{s.gave.length ? `Gave us ${s.gave.join(", ")}` : "Used to check the listing"}</p></div>
       {s.compared && <Badge>Compared</Badge>}</li>)}</ul>
-    <p className="mt-3 text-[0.9375rem] text-soft">{r.mismatches.length ? `${count(r.mismatches.length, "difference")} found between them.` : compared.length ? `No differences found between the page and ${compared.join(", ")}.` : "There was nothing to compare this page with. Add the organiser’s own page below."}</p>
+    <p className="mt-3 text-[0.9375rem] text-soft">{differ ? `${count(differ, "difference")} found between them.` : compared.length ? `No differences found between the page and ${compared.join(", ")}.` : "There was nothing to compare this page with. Add the organiser’s own page below."}</p>
     {r.compare_note && <p className="mt-2 text-[0.9375rem] text-soft">{r.compare_note}</p>}
     {r.id > 0 && <form onSubmit={compare} className="mt-auto pt-5">
       <label htmlFor="official" className="mb-1.5 block text-sm font-medium text-soft">Compare with the organiser’s own page</label>

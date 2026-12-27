@@ -9,6 +9,13 @@ export const sample: Report = {
   mismatches: [{ field: "team", label: "Team size", a: { where: "Event listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
   compared: [{ where: "Organiser’s website", url: "" }], compare_note: "",
   questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\nThank you!" },
+  timeline: [
+    { title: "Registration", when: "1 Feb – 10 Mar 2027", start: "2027-02-01", end: "2027-03-10", note: "" },
+    { title: "Round 1: Idea submission", when: "1 Feb – 10 Mar 2027", start: "2027-02-01", end: "2027-03-10", note: "Submit a six-slide idea online." },
+    { title: "Round 2: Final", when: "13 Mar, 09:00 – 14 Mar 2027, 18:00", start: "2027-03-13", end: "2027-03-14", note: "Shortlisted teams build and present in Pune." }],
+  prizes: [
+    { rank: "1st prize", amount: 25000, credit: 0, detail: "Certificate" }, { rank: "2nd prize", amount: 15000, credit: 0, detail: "Certificate" },
+    { rank: "3rd prize", amount: 10000, credit: 0, detail: "Certificate" }],
   socials: [
     { kind: "Discord", chat: true, name: "Invite link", link: "", where: "Event listing" },
     { kind: "WhatsApp", chat: true, name: "Invite link", link: "", where: "Event listing" },

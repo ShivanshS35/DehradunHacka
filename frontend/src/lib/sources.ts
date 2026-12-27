@@ -12,7 +12,7 @@ export function sources(r: Report): Source[] {
   };
   for (const [key, f] of Object.entries(r.facts)) if (NAMES[key]) at(f.where, f.url).gave.push(NAMES[key]);
   for (const c of r.compared) at(c.where, c.url).compared = true;
-  for (const m of r.mismatches) at(m.b.where, m.b.url).compared = true;
+  for (const m of r.mismatches) if (!m.early) at(m.b.where, m.b.url).compared = true;
   return [...out.values()];
 }
 

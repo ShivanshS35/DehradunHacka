@@ -9,6 +9,7 @@ import { AnswerGrid, MoreFacts } from "./answer-grid";
 import { ChangeLog } from "./change-log";
 import { ClashTimeline } from "./clash-timeline";
 import { Community } from "./community";
+import { Plan } from "./plan";
 import { Questions } from "./questions";
 import { SourceCard } from "./source-card";
 import { SummaryBanner } from "./summary-banner";
@@ -49,7 +50,7 @@ export function ReportView({ r, setReport }: { r: Report; setReport?: (r: Report
     <h2 className="sr-only">Answers</h2>
     <div id="answers" className="mt-3"><AnswerGrid r={r} /><MoreFacts r={r} /></div>
     <h2 className="sr-only">Evidence</h2>
-    <div className="mt-3 grid gap-3"><ClashTimeline r={r} />
+    <div className="mt-3 grid gap-3"><Plan r={r} /><ClashTimeline r={r} />
       <Evidence r={r} />
       <Community r={r} /></div>
     <p className="mt-8 text-sm text-muted-foreground">Details are read automatically and can be wrong. Check the source before you decide.</p>

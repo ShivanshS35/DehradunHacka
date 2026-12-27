@@ -296,6 +296,7 @@ def list_saved(user: User = Depends(need_user), db: Session = Depends(get_db)):
     return [{"id": e.id, "title": d["title"], "organiser": d["organiser"],
              "facts": {k: d["facts"][k]["value"] for k in ("deadline", "dates", "venue", "fee") if k in d["facts"]},
              "deadline": d["facts"].get("deadline", {}).get("key"),
+             "days": [[a.isoformat(), b.isoformat()] for _, a, b in analysis.windows(d)],
              "mismatches": len(d["mismatches"]),
              "clashes": len(analysis.clashes(d, exams, [x for x in data if x[0] != e.id])),
              "changes": db.scalar(select(func.count()).select_from(Change).where(Change.event_id == e.id)),
@@ -354,6 +355,27 @@ def add_exam(body: ExamIn, user: User = Depends(need_user), db: Session = Depend
     db.add(exam)
     db.commit()
     return show_exam(exam)
+
+
+class ExamsIn(BaseModel):
+    exams: list[ExamIn] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/exams/import")
+def add_exams(body: ExamsIn, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    """Adds the exams someone confirmed after reading a file. All or nothing; repeats are skipped."""
+    have = {(e.title.lower(), e.start, e.end) for e in db.scalars(select(Exam).where(Exam.user_id == user.id))}
+    before = len(have)
+    new = []
+    for e in body.exams:
+        if (key := (e.title.lower(), e.start, e.end)) not in have:
+            have.add(key)
+            new.append(Exam(user_id=user.id, title=e.title, start=e.start, end=e.end))
+    if before + len(new) > 200:
+        raise HTTPException(400, "You can add up to 200 exams.")
+    db.add_all(new)
+    db.commit()
+    return {"added": len(new), "skipped": len(body.exams) - len(new)}
 
 
 @app.delete("/api/exams/{exam_id}")

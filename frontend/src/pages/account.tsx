@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { ago, api, showRange, type AlertItem, type Exam, type SavedEvent, type User } from "../api";
+import { ago, api, type AlertItem, type SavedEvent, type User } from "../api";
 import { Empty, Notice, Problem } from "@/components/notice";
 import { PageHead, Shell } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { useSession } from "@/lib/session";
 import { count } from "@/lib/text";
 import { cn } from "@/lib/utils";
 
-function useForm(action: () => Promise<void>) {
+export function useForm(action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(e?: FormEvent) {
@@ -25,10 +25,10 @@ function useForm(action: () => Promise<void>) {
   return { busy, error, submit, clear: () => setError("") };
 }
 
-const Loading = () => <div role="status" className="t-skeleton divide-y border-y"><span className="sr-only">Loading…</span>
+export const Loading = () => <div role="status" className="t-skeleton divide-y border-y"><span className="sr-only">Loading…</span>
   {[0, 1, 2].map(i => <div key={i} className="py-5"><Skeleton className="h-6 w-2/5" /><Skeleton className="mt-2.5 h-4 w-3/5" /></div>)}</div>;
-const Rows = ({ children }: { children: ReactNode }) => <ul className="divide-y border-y empty:hidden">{children}</ul>;
-const Row = ({ children, className }: { children: ReactNode; className?: string }) => <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 py-5", className)}>{children}</li>;
+export const Rows = ({ children }: { children: ReactNode }) => <ul className="divide-y border-y empty:hidden">{children}</ul>;
+export const Row = ({ children, className }: { children: ReactNode; className?: string }) => <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 py-5", className)}>{children}</li>;
 const rowLink = "rounded-md text-lg leading-snug font-semibold wrap-anywhere link-line decoration-transparent";
 /** A small page with one thing to do. */
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) =>
@@ -100,37 +100,6 @@ export function Saved() {
         {e.mismatches > 0 && <Badge tone="mismatch">{count(e.mismatches, "mismatch", "mismatches")}</Badge>}
         {e.changes > 0 && <Badge tone="mismatch">{count(e.changes, "change")}</Badge>}</div>}
       <Button variant="outline" onClick={() => remove(e.id)} aria-label={`Stop tracking ${e.title}`}>Remove</Button></Row>)}</Rows></>;
-}
-
-export function Exams() {
-  useTitle("Exams");
-  const [rows, setRows] = useState<Exam[]>();
-  const [title, setTitle] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const load = async () => setRows(await api<Exam[]>("/exams"));
-  const add = useForm(async () => {
-    await api("/exams", "POST", { title, start, end: end || null });
-    setTitle(""); setStart(""); setEnd("");
-    await load();
-  });
-  const [error, setError] = useState("");
-  useEffect(() => { load().catch(e => setError(e.message)); }, []);
-  async function remove(id: number) {
-    setError("");
-    try { await api(`/exams/${id}`, "DELETE"); await load(); } catch (e) { setError((e as Error).message); }
-  }
-  return <><PageHead title="Your exams">We compare these with the days you’d need to attend.</PageHead>
-    <Problem text={add.error || error} className="mb-6" />
-    <form onSubmit={add.submit} className="mb-10 grid items-end gap-4 rounded-card border bg-card p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-[2fr_1fr_1fr_auto]">
-      <Field label="Exam"><Input id="exam-title" required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} placeholder="Maths" /></Field>
-      <Field label="First day"><Input id="exam-start" className="data" type="date" required value={start} onChange={e => setStart(e.target.value)} /></Field>
-      <Field label="Last day (optional)"><Input id="exam-end" className="data" type="date" min={start} value={end} onChange={e => setEnd(e.target.value)} /></Field>
-      <Button disabled={add.busy}>Add exam</Button></form>
-    {!rows && !error && <Loading />}
-    {rows?.length === 0 && <Empty title="No exams yet">Add your exam dates above and every report will show clashes. Leave the last day empty for a one-day exam.</Empty>}
-    <Rows>{rows?.map(e => <Row key={e.id}><div className="min-w-0 flex-1 basis-60"><h2 className="text-lg leading-snug font-semibold wrap-anywhere">{e.title}</h2><p className="data mt-1 text-[0.9375rem] text-soft">{showRange(e.start, e.end)}</p></div>
-      <Button variant="outline" onClick={() => remove(e.id)} aria-label={`Remove ${e.title}`}>Remove</Button></Row>)}</Rows></>;
 }
 
 export function Alerts({ user }: { user: User }) {
