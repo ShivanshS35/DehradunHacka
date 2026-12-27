@@ -3,6 +3,7 @@ import type { Prize, Report, Step } from "../../api";
 import { cn } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import { Card, CardFooter, CardHeader, CardTitle } from "../ui/card";
+import { AddDate } from "./actions";
 
 /** A date with no time, or midnight, lasts to the end of that day. */
 const endOf = (iso: string) => { const t = +new Date(iso); return /T00:00/.test(iso) || iso.length === 10 ? t + 864e5 : t; };
@@ -14,7 +15,7 @@ function stage(s: Step, isSample: boolean): "over" | "now" | "next" {
 }
 const DOT = { over: "border-border-strong bg-border-strong", now: "border-amber bg-amber ring-4 ring-mismatch-tint", next: "border-foreground bg-card" };
 
-function Steps({ steps, isSample }: { steps: Step[]; isSample: boolean }) {
+function Steps({ r, steps, isSample }: { r: Report; steps: Step[]; isSample: boolean }) {
   return <Card id="timeline" aria-label="Timeline" className="t-enter">
     <CardHeader><CardTitle><ListOrdered aria-hidden />Timeline</CardTitle></CardHeader>
     <ol className="grid">{steps.map((s, i) => { const at = stage(s, isSample); return <li key={i} className="group/step relative pb-5 pl-8 last:pb-0">
@@ -24,7 +25,8 @@ function Steps({ steps, isSample }: { steps: Step[]; isSample: boolean }) {
         {at !== "next" && <Badge tone={at === "now" ? "verified" : "neutral"} className="font-sans">{at === "now" ? "Open now" : "Ended"}</Badge>}</h4>
       <p className="data mt-0.5 font-semibold text-soft">{s.when || "Dates not given"}</p>
       {s.note && <p className="mt-1 text-[0.9375rem] text-soft wrap-anywhere">{s.note}</p>}
-      {s.by === "ai" && <p className="mt-1 text-sm text-muted-foreground">Found by AI</p>}</li>; })}</ol>
+      {s.by === "ai" && <p className="mt-1 text-sm text-muted-foreground">Found by AI</p>}
+      {at !== "over" && <AddDate r={r} title={s.title} start={s.start} end={s.end} listed={s.when} className="mt-2" />}</li>; })}</ol>
   </Card>;
 }
 
@@ -51,7 +53,7 @@ export function Plan({ r }: { r: Report }) {
   const steps = r.timeline ?? [], prizes = r.prizes ?? [];
   if (!steps.length && !prizes.length) return null;
   return <div className={cn("grid gap-3", steps.length > 0 && prizes.length > 0 && "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
-    {steps.length > 0 && <Steps steps={steps} isSample={r.id === 0} />}
+    {steps.length > 0 && <Steps r={r} steps={steps} isSample={r.id === 0} />}
     {prizes.length > 0 && <Prizes prizes={prizes} total={r.facts.prize?.value} pool={Number(r.facts.prize?.key) || 0} />}
   </div>;
 }

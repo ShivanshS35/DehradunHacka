@@ -12,6 +12,7 @@ export type Report = {
   compared: { where: string; url: string }[]; compare_note: string;
   questions: { missing: string[]; message: string };
   history: { status: "ok" | "failed" | "unavailable"; note: string; found?: number; events: { title: string; ended: string; url: string; entries: number }[] };
+  places?: { name: string; exact: boolean; where: string }[];
   socials?: Social[]; timeline?: Step[]; prizes?: Prize[];
   changes: { label: string; field: string; old: string; new: string; at: string }[];
   clashes: Clash[] | null; exam_count?: number; saved: boolean; checked_at: string; first_seen: string;

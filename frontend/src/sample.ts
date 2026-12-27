@@ -8,7 +8,8 @@ export const sample: Report = {
   rounds: [{ title: "Final round", start: "2027-03-13", end: "2027-03-14" }],
   mismatches: [{ field: "team", label: "Team size", a: { where: "Event listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
   compared: [{ where: "Organiser’s website", url: "" }], compare_note: "",
-  questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\nThank you!" },
+  questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\n3. The venue is only given as Pune. Where exactly is it?\nThank you!" },
+  places: [{ name: "Pune", exact: false, where: "Event listing" }],
   timeline: [
     { title: "Registration", when: "1 Feb – 10 Mar 2027", start: "2027-02-01", end: "2027-03-10", note: "" },
     { title: "Round 1: Idea submission", when: "1 Feb – 10 Mar 2027", start: "2027-02-01", end: "2027-03-10", note: "Submit a six-slide idea online." },

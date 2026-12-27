@@ -790,3 +790,23 @@ def test_a_busy_model_hands_over_to_the_next(signed_in, sheet, monkeypatch):
 def test_a_refusal_is_not_retried(signed_in, sheet):
     sheet["status"] = 429
     assert send(signed_in).status_code == 503 and len(sheet["sent"]) == 1
+
+
+def test_exact_venue_reaches_the_report(client, web):
+    web["listing"] |= {"region": "offline", "address_with_country_logo": {"city": "Pune", "address": "COEP Technological University"}}
+    d = check(client)
+    assert d["facts"]["venue"]["value"] == "Pune (in person)"
+    assert d["places"] == [{"name": "COEP Technological University, Pune", "exact": True, "where": "Unstop listing"}]
+    assert "Where exactly" not in d["questions"]["message"] and "elsewhere" not in d
+
+
+def test_only_a_city_is_worth_asking_about(client, web):
+    web["listing"]["region"] = "offline"
+    d = check(client)
+    assert d["places"] == [{"name": "Pune", "exact": False, "where": "Unstop listing"}]
+    assert "The venue is only given as Pune. Where exactly is it?" in d["questions"]["message"]
+
+
+def test_online_event_has_no_place(client):
+    d = check(client)
+    assert d["places"] == [] and "Where exactly" not in d["questions"]["message"]

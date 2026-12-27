@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from . import analysis, fetch, mail, socials
 from .db import Alert, Change, Event, Saved, Snapshot, User, now
+from .places import place
 from .readers import read_link, unstop_id
 
 log = logging.getLogger("hackcheck")
@@ -26,9 +27,11 @@ def build(url: str, official_url: str = "", known: dict | None = None) -> dict:
         except fetch.FetchError as e:
             note = f"We couldn't compare the second link. {e}"
     found = analysis.mismatches(main, others)
+    elsewhere = [p for o in others if (p := place(o.facts.get("venue")))]
     data = main.dict()
     data |= {"socials": socials.merge(main.socials, *(o.socials for o in others)), "mismatches": found, "compared": [{"where": o.where, "url": o.url} for o in others],
-             "compare_note": note, "questions": analysis.questions(main, found),
+             "compare_note": note, "questions": analysis.questions(main, found, elsewhere),
+             "elsewhere": elsewhere,
              "history": analysis.history(main, unstop_id(main.url))}
     return data
 

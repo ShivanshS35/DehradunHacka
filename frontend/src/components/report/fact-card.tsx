@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { External } from "../external";
 import { Badge } from "../ui/badge";
 import { Card, CardFooter, CardHeader, CardTitle } from "../ui/card";
+import { AddDate, Places } from "./actions";
 import { Diff } from "./diff";
 
 /** The server only ever compares these, so only these can say "No mismatch". */
@@ -34,6 +35,11 @@ export function FactCard({ r, field, label, icon: Icon, i = 0, className }: Prop
   const left = field === "deadline" && r.id > 0 && !closed && isoKey(f?.key) ? daysLeft(isoKey(f.key)!) : "";
   const agrees = f && !wrong.length && !change && !clash && !closed && r.compared.length > 0 && COMPARED.includes(field);
 
+  // Dates are saved from the timeline. These cover what it doesn't have.
+  const dated = (r.timeline ?? []).filter(s => s.start || s.end);
+  const save = field === "deadline" && !closed && isoKey(f?.key) && !dated.some(s => s.end && /^(?:registration|application)/i.test(s.title)) ? [null, isoKey(f!.key)!]
+    : field === "dates" && !dated.length && f && f.key.split("/")[1] >= today() ? f.key.split("/") : null;
+
   const badges: ReactNode[] = [];
   if (closed) badges.push(<Badge key="x" tone="critical"><FileWarning aria-hidden />Closed</Badge>);
   if (wrong.length) badges.push(<Badge key="m" tone={tone}><FileWarning aria-hidden />{costs ? "Extra cost" : early ? "Check" : "Mismatch"}</Badge>);
@@ -55,6 +61,8 @@ export function FactCard({ r, field, label, icon: Icon, i = 0, className }: Prop
       : f ? <p className={cn("wrap-anywhere text-foreground", "font-display font-bold", mono && "data", long ? "text-base leading-snug" : "text-xl leading-tight")}>{f.value}</p>
         : <p className="text-lg leading-tight text-muted-foreground">Not found</p>}
     {left && <p className="mt-1 text-sm text-soft"><span className="data">{left}</span></p>}
+    {field === "venue" && <Places r={r} />}
+    {f && save && <AddDate r={r} title={field === "deadline" ? "Registration" : "Event"} start={save[0]} end={save[1]} listed={f.value} className="mt-2" />}
     {change && <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[0.9375rem] text-soft">
       <span className="text-muted-foreground"><time className="data" dateTime={change.at}>{showShort(change.at)}</time>:</span>
       <s className="text-muted-foreground wrap-anywhere"><span className="sr-only">was </span>{change.old}</s><ArrowRight className="size-3.5 shrink-0 text-mismatch" aria-hidden /><span className="wrap-anywhere"><span className="sr-only">now </span>{change.new}</span></p>}

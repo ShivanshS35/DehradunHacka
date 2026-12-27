@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from . import fetch
 from .facts import LABELS, WATCHED, Reading, show_moment
+from .places import place
 from .readers import is_attendance, parse_date, unstop_json
 
 COMPARED = ("deadline", "team", "fee", "venue", "dates")
@@ -84,11 +85,13 @@ ASK = {
 }
 
 
-def questions(main: Reading, found: list[dict]) -> dict:
+def questions(main: Reading, found: list[dict], elsewhere: list[dict] = []) -> dict:
     missing = [n for n in LABELS if n not in main.facts]
     if "travel" in missing and main.facts.get("venue") and main.facts["venue"].key == "online":
         missing.remove("travel")
     asks = [ASK[n] for n in missing]
+    if (spot := place(main.facts.get("venue"))) and not spot["exact"] and not any(p["exact"] for p in elsewhere):
+        asks.append(f"The venue is only given as {spot['name']}. Where exactly is it?" if spot["name"] else "Where exactly is the venue?")
     early = [m for m in found if m.get("early")]
     found = [m for m in found if not m.get("early")]
     asks += [f"{m['early']} closes on {m['b']['value']}, but registration stays open until {m['a']['value']}. "

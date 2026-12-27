@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from . import ai, analysis, auth, fetch, mail, service
 from .config import settings
 from .db import Alert, Change, Event, Exam, RateLimit, Saved, SessionLocal, Snapshot, User, create_tables
+from .places import place, places
 from .readers import WholeFest
 
 log = logging.getLogger("hackcheck")
@@ -111,6 +112,7 @@ def report(db: Session, event: Event, user: User | None) -> dict:
                        for c in db.scalars(select(Change).where(Change.event_id == event.id)
                                            .order_by(Change.id.desc()).limit(20))],
            "saved": False, "clashes": None}
+    out["places"] = places(place(last.data["facts"].get("venue")), out.pop("elsewhere", []))
     out.pop("links", None)
     out.pop("seen", None)
     if user:
