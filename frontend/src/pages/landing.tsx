@@ -10,9 +10,9 @@ import { AnswerGrid } from "@/components/report/answer-grid";
 import { ClashTimeline } from "@/components/report/clash-timeline";
 import { Evidence } from "@/components/report/report-view";
 import { SummaryBanner } from "@/components/report/summary-banner";
+import { backTo, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { useCheck, useSeen, useTitle } from "@/lib/hooks";
-import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { sample } from "../sample";
 
@@ -28,9 +28,13 @@ const STEPS: [LucideIcon, string, string][] = [
   [GitCompareArrows, "Cross-check", "Form, description and website"], [ScanSearch, "Show", "A report with sources"], [BellRing, "Alert", "Hear about what changed"],
 ];
 
+const HOME = backTo("/", "Back to home");
+// The entrance is a welcome: it plays on the first visit, not every time you come back.
+let welcomed = false;
+
 /** Holds its cards' entrance until it's on screen. */
-function Seen({ children, className }: { children: ReactNode; className?: string }) {
-  const [ref, seen] = useSeen<HTMLDivElement>();
+function Seen({ children, className, much }: { children: ReactNode; className?: string; much?: number }) {
+  const [ref, seen] = useSeen<HTMLDivElement>(much);
   return <div ref={ref} data-seen={seen} className={cn("t-inview", className)}>{children}</div>;
 }
 
@@ -43,10 +47,11 @@ const Head = ({ title, children }: { title: string; children?: ReactNode }) =>
 export function Landing() {
   useTitle();
   const c = useCheck();
-  const { user } = useSession();
   const hero = useRef<HTMLDivElement>(null);
   const ask = useRef<HTMLDivElement>(null);
   const [dock, setDock] = useState(false);
+  const [still] = useState(welcomed);
+  useEffect(() => { const t = setTimeout(() => { welcomed = true; }, 400); return () => clearTimeout(t); }, []);
   useEffect(() => {
     const seen = new IntersectionObserver(([e]) => setDock(!e.isIntersecting));
     seen.observe(hero.current!);
@@ -67,19 +72,12 @@ export function Landing() {
   }, []);
   // The list of a fest's events is too long for the bar at the bottom, so go to it.
   useEffect(() => { if (c.fest) ask.current?.scrollIntoView({ block: "start" }); }, [c.fest]);
-  const nav = "flex h-11 items-center rounded-md px-3 text-[0.9375rem] font-medium text-soft transition-colors duration-200 hover:text-foreground";
 
   return <div>
-    <div ref={hero} className="hero on-navy">
-      <header className="wrap flex h-21 items-center gap-9">
-        <Logo />
-        <nav aria-label="Main" className="flex flex-1 items-center gap-1">
-          <a className={cn(nav, "max-md:hidden")} href="#answers">What you get</a><a className={cn(nav, "max-md:hidden")} href="#how">How it works</a><Link className={cn(nav, "max-md:hidden")} to="/sample">Sample report</Link>
-          <Button asChild variant="outline" className="ml-auto border-border-strong"><Link to={user ? "/saved" : "/signin"}>{user ? "Saved events" : "Sign in"}</Link></Button>
-        </nav>
-      </header>
+    <div ref={hero} className={cn("hero on-navy", still && "is-still")}>
+      <SiteHeader />
       <section className="wrap text-center">
-        <h1 className="display mt-6 text-[clamp(2.5rem,5.6vw,4.875rem)] leading-none tracking-[-0.025em]">Paste one link.<br />Know before you register.</h1>
+        <h1 className="display mt-6 text-[clamp(2.75rem,6.2vw,5.375rem)] leading-none">Paste one link.<br />Know before you register.</h1>
         <p className="mx-auto mt-4.5 max-w-[35rem] text-[1.0625rem] text-soft sm:text-[1.1875rem]">HackCheck finds the fees that come later and the details that don’t match, then tells you when something changes.</p>
         <div className="text-left"><HeroStage busy={c.busy} /></div>
       </section>
@@ -91,14 +89,15 @@ export function Landing() {
           {c.fest && <div className="mt-5"><FestPicker fest={c.fest} pick={c.pick} /></div>}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 pt-7 pb-12 text-[0.9375rem] text-soft">Works best with Unstop and Devfolio links.
-          <Link to="/sample" className="t-press glass relative inline-flex min-h-11 items-center rounded-full px-4.5 text-foreground hover:bg-raised">See a sample report</Link></div>
+          <Link to="/sample" state={HOME} className="t-press glass relative inline-flex min-h-11 items-center rounded-full px-4.5 text-foreground hover:bg-raised">See a sample report</Link></div>
       </div>
     </div>
-    <main>
+    {/* Clipped sideways, so a card flying in never widens the page. */}
+    <main className="overflow-x-clip">
       <section className="wrap grid items-center gap-x-18 gap-y-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <div><h2 className="display text-4xl sm:text-[3.375rem]">You sign up. The details stay hidden.</h2>
           <dl className="mt-10">{PROBLEMS.map(([title, text]) => <div key={title} className="grid items-baseline gap-x-6 gap-y-1 border-t-[1.5px] py-6 sm:grid-cols-[14rem_1fr]"><dt className="font-display text-4xl font-bold">{title}</dt><dd className="max-w-[46ch] text-lg text-soft">{text}</dd></div>)}</dl></div>
-        <div className="pile">{PILE.map(([from, says]) => <div key={from}><p className="text-sm font-semibold opacity-85">{from}</p><p className="mt-1.5 font-display text-2xl leading-tight font-bold">{says}</p></div>)}</div>
+        <Seen much={0.4} className={cn("pile", still && "is-still")}>{PILE.map(([from, says]) => <div key={from}><p className="text-sm font-semibold opacity-85">{from}</p><p className="mt-1.5 font-display text-2xl leading-tight font-bold">{says}</p></div>)}</Seen>
       </section>
 
       <div className="bg-card"><section id="answers" className="wrap py-16 sm:py-24">
@@ -125,7 +124,7 @@ export function Landing() {
 
       <div className="bg-amber text-navy"><section className="wrap flex flex-wrap items-center justify-between gap-7 py-16 sm:py-18">
         <h2 className="display max-w-[18ch] text-4xl sm:text-[3.375rem]"><Sentences text="Every result shows its source. You decide." /></h2>
-        <Button size="lg" asChild className="bg-navy text-white hover:bg-navy-raised"><Link to="/sample">Open the sample report</Link></Button>
+        <Button size="lg" asChild className="bg-navy text-white hover:bg-navy-raised"><Link to="/sample" state={HOME}>Open the sample report</Link></Button>
       </section></div>
     </main>
     <footer data-navy className="on-navy bg-navy pb-28"><div className="wrap flex flex-wrap items-center justify-between gap-x-8 gap-y-3 pt-8 text-soft"><Logo /><Link className="link-line flex min-h-11 items-center" to="/privacy">Privacy</Link><p>Built by Team Squirtle. Not affiliated with Unstop or Devfolio.</p></div></footer>

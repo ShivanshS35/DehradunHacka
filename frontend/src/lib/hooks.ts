@@ -39,11 +39,11 @@ export function useCheck(initial = "", official = "") {
 export type Check = ReturnType<typeof useCheck>;
 
 /** True once the block has been on screen. Starts its entrance only when someone can see it. */
-export function useSeen<T extends HTMLElement>() {
+export function useSeen<T extends HTMLElement>(much = 0) {
   const ref = useRef<T>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); watch.disconnect(); } }, { rootMargin: "0px 0px -12% 0px" });
+    const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); watch.disconnect(); } }, { rootMargin: "0px 0px -12% 0px", threshold: much });
     watch.observe(ref.current!);
     return () => watch.disconnect();
   }, []);

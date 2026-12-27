@@ -40,6 +40,16 @@
 .t-inview .t-draw { animation-play-state: paused; }
 .t-inview[data-seen="true"] .t-draw { animation-play-state: running; }
 
+/* Top bar links: an amber line grows in under the pointer, and stays under the page you're on. */
+.nav-item { position: relative; transition: color var(--motion-hover-out) ease; }
+.nav-item::after { content: ""; position: absolute; inset: auto 0.75rem 0.375rem; height: 2px; border-radius: 1px; background: var(--amber); scale: 0 1; transform-origin: left; transition: scale var(--duration-fast) var(--motion-ease); }
+.nav-item[aria-current="page"]::after { scale: 1 1; animation: nav-line var(--duration-fast) var(--motion-ease); }
+@media (hover: hover) { .nav-item:hover::after { scale: 1 1; } }
+@keyframes nav-line { from { scale: 0 1; } }
+
+/* The link field, arriving in the top bar. */
+.t-arrive { animation: t-enter var(--duration-slow) var(--motion-ease) backwards; }
+
 /* Shimmer text: only while something is really running. */
 .t-shimmer { position: relative; display: inline-block; } /* a box of its own, so a wrapped line shimmers in place */
 .t-shimmer::before {
@@ -77,7 +87,7 @@
 @media (hover: hover) { .t-card:hover { transition-duration: var(--motion-hover-in); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .t-enter, .t-pop, .t-part, .t-draw, .t-shake, .t-pulse { animation: none !important; }
+  .t-arrive, .nav-item::after, .t-enter, .t-pop, .t-part, .t-draw, .t-shake, .t-pulse { animation: none !important; }
   .t-shimmer::before { animation: none; content: none; }
   .t-swap > * { transition-property: opacity; }
   .t-swap > [data-on="false"] { scale: none; filter: none; }
