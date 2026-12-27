@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app import fetch, main, service
+from app import analysis, fetch, main, service
 from app.config import Settings
 from app.db import Event, SessionLocal
 from app.readers import text_facts
@@ -25,14 +25,47 @@ def recheck():
 def test_report_has_facts_with_sources(client):
     d = check(client)
     assert {k: v["value"] for k, v in d["facts"].items()} == {
-        "deadline": "10 Mar 2027, 23:59", "team": "2–4", "fee": "Free", "venue": "Online", "dates": "13–14 Mar 2027"}
+        "deadline": "10 Mar 2027, 23:59", "team": "2–4", "fee": "Free to register", "venue": "Online", "dates": "13–14 Mar 2027"}
     assert all(f["url"].startswith("https://") and f["where"] for f in d["facts"].values())
     assert d["clashes"] is None and d["saved"] is False
 
 
 def test_mismatches_inside_listing(client):
     found = {m["field"]: (m["a"]["value"], m["b"]["value"]) for m in check(client)["mismatches"]}
-    assert found == {"team": ("2–4", "1–3"), "fee": ("Free", "₹500 per team")}
+    assert found == {"team": ("2–4", "1–3"), "fee": ("Free to register", "₹500 per team")}
+
+
+@pytest.mark.parametrize("charged,said,agrees", [
+    ("250", "250", True), ("600", "150p", True), ("250", "250,1499", False), ("0", "399", False),
+    ("500", "0", False), ("0", "0", True), ("150", "400p", False)])
+def test_fee_comparison(charged, said, agrees):
+    assert analysis._agree("fee", charged, said) is agrees
+
+
+def test_charged_fee_comes_from_the_listing(client, web):
+    web["listing"]["payment_services"] = [{"required": 1, "amount": 500}]
+    d = check(client)
+    assert d["facts"]["fee"]["value"] == "₹500"
+    assert "fee" not in [m["field"] for m in d["mismatches"]]
+
+
+def test_later_fee_in_round_notes_is_found(client, web):
+    web["listing"]["details"] = "<p>Teams of 2-4 members</p>"
+    web["listing"]["rounds"][1]["details"][0]["display_text"] = "<p>Participation fee: ₹399 per shortlisted team</p>"
+    assert [(m["field"], m["b"]["value"]) for m in check(client)["mismatches"]] == [("fee", "₹399 per shortlisted team")]
+
+
+def test_deadline_moving_by_hours_is_a_change(signed_in, web):
+    signed_in.put(f"/api/saved/{check(signed_in)['id']}")
+    web["listing"]["regnRequirements"]["end_regn_dt"] = "2027-03-10T18:00:00+05:30"
+    assert recheck()["changed"] == 1
+
+
+def test_finished_events_are_not_rechecked(signed_in, web):
+    for r in web["listing"]["rounds"]:
+        r["details"][0] |= {"start_date": "2025-03-01T09:00:00+05:30", "end_date": "2025-03-02T09:00:00+05:30"}
+    signed_in.put(f"/api/saved/{check(signed_in)['id']}")
+    assert recheck()["checked"] == 0
 
 
 def test_mismatch_with_second_site(client, web):
@@ -55,7 +88,7 @@ def test_history_only_lists_this_organisers_finished_events(client):
 def test_questions_cover_missing_and_conflicting(client):
     q = check(client)["questions"]
     assert "Prizes" in q["missing"] and "What are the prizes?" in q["message"]
-    assert "Free in one place and ₹500 per team in another" in q["message"]
+    assert "Registration looks free, but the page also mentions ₹500 per team. What will we have to pay" in q["message"]
     assert "Travel and stay" not in q["missing"]      # online event
 
 
@@ -267,7 +300,17 @@ def test_host_that_resolves_to_private_address(monkeypatch):
     ("Team size: 2 to 4", "team", "2-4"),
     ("teams of up to 5", "team", "?-5"),
     ("No registration fee", "fee", "0"),
-    ("Entry fee is Rs. 1,250 per person", "fee", "1250"),
+    ("Entry fee is Rs. 1,250 per person", "fee", "1250p"),
+    ("Registration Fee: Free\nPrize Pool: ₹15,000", "fee", "0"),
+    ("Registration Fee:\nFree (₹0).", "fee", "0"),
+    ("Fee:\nnone.", "fee", "0"),
+    ("There is no registration fee.\nPrizes of ₹5,000", "fee", "0"),
+    ("Consolation prizes:\n₹5,000 each\nRegistration Fees:\n₹100 per member", "fee", "100p"),
+    ("Round 1 is free. If you qualify, a fee of ₹149 per team is required.", "fee", "149"),
+    ("Only shortlisted teams pay the ₹1,000 RSVP fee per team.", "fee", "1000"),
+    ("the registration payment details (100 INR per team)", "fee", "100"),
+    ("Registration Fee: ₹250 Per Team\nRegistration Fee: ₹1,499 per shortlisted team.", "fee", "250,1499"),
+    ("Take part individually or in teams of 2-6 members", "team", "?-6"),
     ("Prize pool of ₹2.5 lakh", "prize", "250000"),
     ("Accommodation will not be provided", "travel", "accommodation will not be provided"),
 ])

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app import db, fetch, main
 
 LISTING = {
-    "id": 1234567, "title": "CodeSprint", "organization_id": 9, "paid": 0, "region": "online",
+    "id": 1234567, "title": "CodeSprint", "organization_id": 9, "region": "online",
     "seo_url": "https://unstop.com/hackathons/codesprint-1234567",
     "organisation": {"id": 9, "name": "Sample Tech Club"},
     "details": "<p>Teams of 1-3 members.</p><p>Registration fee: ₹500 per team</p>",

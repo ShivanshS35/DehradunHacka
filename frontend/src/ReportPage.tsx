@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { sample } from "./sample";
 import { External, Shell, useSession, useTitle } from "./shared";
 
-const FACTS: [string, string][] = [["deadline", "Deadline"], ["team", "Team size"], ["fee", "Entry fee"], ["venue", "Venue"], ["dates", "Final dates"], ["prize", "Prizes"], ["eligibility", "Who can enter"], ["travel", "Travel and stay"]];
+const FACTS: [string, string][] = [["deadline", "Deadline"], ["team", "Team size"], ["fee", "Entry fee"], ["venue", "Venue"], ["dates", "Final round"], ["prize", "Prizes"], ["eligibility", "Who can enter"], ["travel", "Travel and stay"]];
 const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export function ReportPage() {
@@ -45,8 +45,9 @@ function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) =
   const clashes = r.clashes ?? [];
   const total = r.mismatches.length + r.changes.length + clashes.length;
   const today = new Date().toLocaleDateString("en-CA");
+  const hiddenFee = r.mismatches.some(m => m.field === "fee" && m.a.value.startsWith("Free") && !m.b.value.startsWith("Free"));
   const flagged = (field: string) =>
-    r.mismatches.some(m => m.field === field) ? <span className="tag r">Mismatch</span>
+    r.mismatches.some(m => m.field === field) ? <span className="tag r">{hiddenFee && field === "fee" ? "Extra cost" : "Mismatch"}</span>
       : r.changes.some(c => c.field === field) ? <span className="tag y">Changed</span>
         : field === "dates" && clashes.some(c => c.kind !== "deadline") ? <span className="tag r">Clash</span>
           : field === "deadline" && !isSample && r.facts.deadline?.key < today ? <span className="tag y">Closed</span> : null;

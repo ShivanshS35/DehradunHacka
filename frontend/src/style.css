@@ -112,7 +112,7 @@ main{width:100%}main.wrap{margin-block:0}main.narrow{width:min(460px,100% - 40px
 .rowsx h2{font-size:21px;overflow-wrap:anywhere}.rowsx h2 a{text-decoration:none}.rowsx h2 a:hover{text-decoration:underline}.rowsx .grow{flex:1 1 280px}.rowsx p{color:var(--mid);font-size:15px}.rowsx .new{border-color:var(--amber)}
 .examform{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px}
 .empty{background:#fff;border:1px dashed #cfc6b2;border-radius:20px;padding:40px 24px;text-align:center;display:grid;gap:12px;justify-items:center}.empty p{color:var(--mid);max-width:46ch}
-.bell em:empty{display:none}
+.bell em:empty{display:none}.panel.text{gap:10px}.panel.text h2{font-size:20px;margin-top:10px}
 @media(max-width:900px){.facts{grid-template-columns:1fr 1fr}.facts div:nth-child(n+3){border-top:1px solid var(--line)}.examform{grid-template-columns:1fr 1fr}.examform .field:first-child,.examform .btn{grid-column:1/-1}.top .links{gap:14px;font-size:15px;margin-left:auto}.bell{margin-left:0!important}}
 @media(max-width:480px){.top:has(.bell) .logo{font-size:0;gap:0}.field input[type=date]{padding:0 8px}}
 }

@@ -53,6 +53,7 @@ export function SignIn() {
     <div>
       <button className="link" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setSent(false); }}>{mode === "login" ? "New here? Create an account" : "I already have an account"}</button><br />
       {mode === "login" && <button className="link" onClick={() => setMode("forgot")}>Forgot your password?</button>}
+      {mode === "signup" && <Link to="/privacy">What we store</Link>}
     </div>
   </div></main></Shell>;
 }

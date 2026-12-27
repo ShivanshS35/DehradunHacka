@@ -11,3 +11,10 @@ __pycache__/
 .vercel/
 .env.*
 !.env.example
+
+# Hackathon submission files, kept on this computer only
+/site/
+/screenshots/
+/shoot.sh
+/hackcheck-site.zip
+/*.pptx

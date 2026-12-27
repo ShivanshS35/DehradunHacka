@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { AccountPage, Alerts, Exams, Private, ResetPage, Saved, SignIn, VerifyPage } from "./Account";
 import { Landing } from "./Landing";
+import { Privacy } from "./Privacy";
 import { ReportPage, SamplePage } from "./ReportPage";
 import { SessionProvider, Shell } from "./shared";
 import "./style.css";
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><
   <Route path="/exams" element={<Private>{() => <Exams />}</Private>} />
   <Route path="/alerts" element={<Private>{user => <Alerts user={user} />}</Private>} />
   <Route path="/account" element={<Private>{user => <AccountPage user={user} />}</Private>} />
+  <Route path="/privacy" element={<Privacy />} />
   <Route path="/verify" element={<VerifyPage />} />
   <Route path="/reset" element={<ResetPage />} />
   <Route path="*" element={<Shell><main className="narrow"><div className="panel"><h1>Page not found</h1><Link to="/">Go to the start</Link></div></main></Shell>} />

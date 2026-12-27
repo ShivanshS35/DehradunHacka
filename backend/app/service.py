@@ -112,6 +112,8 @@ def recheck_saved(db: Session, seconds: float = float("inf")) -> dict:
             done["left"] = len(waiting) - n
             break
         event = db.get(Event, event_id)
+        if analysis.is_over(event.snapshots[-1].data):
+            continue
         try:
             changes = store(db, event, build(event.url, event.official_url))
             done["checked"] += 1

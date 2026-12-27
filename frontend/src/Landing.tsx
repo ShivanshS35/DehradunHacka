@@ -24,7 +24,7 @@ export function Landing() {
       <nav aria-label="Main"><Logo /><a href="#answers">What you get</a><a href="#how">How it works</a><Link to="/sample">Sample report</Link>
         <Link className="btn ghost" to={user ? "/saved" : "/signin"}>{user ? "Saved events" : "Sign in"}</Link></nav>
       <h1>Paste one link.<br />Know before you register.</h1>
-      <p className="sub">HackCheck reads a hackathon page, looks for details that don’t match, and tells you when something changes.</p>
+      <p className="sub">HackCheck finds the fees that come later and the details that don’t match, then tells you when something changes.</p>
       <div className="stage"><div className="sun" />
         <div className="rep"><header><b>CodeSprint Demo 2027</b><span>by Sample Tech Club</span></header>
           <div className="big"><b>3</b><span>things to sort out before you register</span></div>
@@ -60,7 +60,7 @@ export function Landing() {
         {steps.map(([icon, title, text]) => <li key={title}><span><Icon name={icon} /></span><h3>{title}</h3><p>{text}</p></li>)}</ol></div></section>
       <section className="end"><div className="wrap"><h2>Every result shows its source. You decide.</h2><Link className="btn dark" to="/sample">Open the sample report</Link></div></section>
     </main>
-    <footer><div className="wrap"><Logo /><span>Built by Team Squirtle. Not affiliated with Unstop or Devfolio.</span></div></footer>
+    <footer><div className="wrap"><Logo /><Link to="/privacy">Privacy</Link><span>Built by Team Squirtle. Not affiliated with Unstop or Devfolio.</span></div></footer>
     <form className={"dock" + (dock ? " on" : "")} onSubmit={c.submit}><input id="dock-link" value={c.url} onChange={e => c.setUrl(e.target.value)} inputMode="url" autoComplete="off" aria-label="Hackathon link" placeholder="Paste a link" /><button className="btn" disabled={c.busy}>{c.busy ? "Checking…" : "Check link"}</button></form>
   </div>;
 }

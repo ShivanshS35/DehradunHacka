@@ -43,6 +43,42 @@ def html_text(html: str) -> str:
 
 # ---------- rules for plain text ----------
 
+_CASH = r"(?:(?:₹|Rs\.?|INR)\s*([\d,]+)|([\d,]+)\s*(?:INR|rupees)\b)(?:\s*/-)?"
+_PER = r"(?:\s*(?:only\s*)?(?:/|per)\s*((?:shortlisted\s+|selected\s+|qualified\s+)?(?:team|person|participant|member|head|student|individual))\b)?"
+# Words between a fee and an amount that mean the amount is about something else.
+_GAP = r"(?:(?!prize|pool|worth|\bwin|refund|mentor|\bfree\b|\bnone\b|\bnil\b|[.!?]\s)[^₹]){0,%d}?"
+_FEE_THEN_CASH = re.compile(r"\bfees?\b" + _GAP % 45 + _CASH + _PER, re.I)
+_CASH_THEN_FEE = re.compile(_CASH + _PER + (_GAP % 40).replace("[^₹]", r"[^₹\n]") + r"\bfees?\b", re.I)
+_PAY_CASH = re.compile(r"\bpay(?:ing|ment)?\b(?:\s+(?:a|an|the|of|only|details|\())*\s*\(?" + _CASH + _PER, re.I)
+_NO_FEE = re.compile(
+    r"\b(?:no\s+(?:registration|entry|participation)\s+(?:fees?|charges?)"
+    r"|free\s+(?:registration|entry|to\s+(?:enter|register|participate))"
+    r"|(?:registration|entry|participation)(?:\s+fees?)?\s*(?:is|:|-)?\s*(?:completely\s+|absolutely\s+)?(?:free|nil|none)\b"
+    r"|fees?\s*:\s*(?:₹\s*0\b|none\b|nil\b|free\b)|registration\s+costs\?\s*nada\b)", re.I)
+
+
+def fee_fact(text: str, url: str, where: str) -> Fact | None:
+    """Every fee the text mentions, or a clear statement that there is none."""
+    fees: dict[str, tuple[str, str]] = {}
+    hits = [m for rule in (_FEE_THEN_CASH, _CASH_THEN_FEE, _PAY_CASH) for m in rule.finditer(text)]
+    for m in sorted(hits, key=lambda m: m.start()):
+        cash = int((m[1] or m[2]).replace(",", "") or 0)
+        if not 0 < cash <= 100_000:
+            continue
+        per = squash(m[3] or "").lower()
+        each = "p" if per and "team" not in per else ""
+        if f"{cash}{each}" in fees or (not per and any(k.rstrip("p") == str(cash) for k in fees)):
+            continue
+        quote = squash(text[max(0, m.start() - 40):m.end() + 40])[:200]
+        fees[f"{cash}{each}"] = (money(cash) + (f" per {per}" if per else ""), quote)
+    if fees:
+        shown = list(fees.values())[:3]
+        return Fact(" or ".join(v for v, _ in shown), ",".join(fees), url, where, shown[-1][1])
+    if m := _NO_FEE.search(text):
+        return Fact("Free", "0", url, where, squash(text[max(0, m.start() - 30):m.end() + 30])[:160])
+    return None
+
+
 def text_facts(text: str, url: str, where: str) -> dict[str, Fact]:
     found: dict[str, Fact] = {}
 
@@ -59,18 +95,17 @@ def text_facts(text: str, url: str, where: str) -> dict[str, Fact]:
     m = re.search(r"(?:team\s+size|teams?\s+of|teams?\s+(?:can|must|should)\s+have|participants?\s+per\s+team)\s*[:\-–]?\s*\n?"
                   r"\s*(?:of\s+)?(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})", text, re.I) \
         or re.search(r"\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s+(?:members|students|people|participants)(?:\s+(?:per|in\s+a|each)\s+team)?\b", text, re.I)
+    def solo(m):
+        return re.search(r"\b(?:solo|individual(?:ly|s)?)\b", text[max(0, m.start() - 60):m.end() + 60], re.I)
+
     if m and 1 <= int(m[1]) <= int(m[2]) <= 20:
-        add("team", show_team(int(m[1]), int(m[2])), f"{int(m[1])}-{int(m[2])}", m)
+        # "Teams of 2-4" beside a note about solo entry leaves the smallest size unclear.
+        add("team", show_team(int(m[1]), int(m[2])), f"{'?' if solo(m) else int(m[1])}-{int(m[2])}", m)
     if "team" not in found and (m := re.search(r"teams?\s+of\s+(?:up\s+to|maximum|max\.?)\s+(\d{1,2})", text, re.I)):
         add("team", f"Up to {m[1]}", f"?-{int(m[1])}", m)
 
-    m = re.search(r"\b(?:no\s+(?:registration|entry|participation)\s+fees?|free\s+(?:registration|entry|to\s+(?:enter|register|participate))"
-                  r"|(?:registration|entry|participation)(?:\s+fees?)?\s*(?:is|:|-)?\s*\n?\s*(?:free|nil)\b|registration\s+costs\?\s*nada\b)", text, re.I)
-    if m:
-        add("fee", "Free", "0", m)
-    m = re.search(r"(?:registration|entry|participation)\s+fees?[^\n₹]{0,30}\n?[^\n₹]{0,10}" + AMOUNT + r"(\s*(?:/|per)\s*\w+)?", text, re.I)
-    if m and amount(m) > 0:
-        add("fee", money(amount(m)) + (" per " + re.sub(r"^\s*(?:/|per)\s*", "", m[3]) if m[3] else ""), str(int(amount(m))), m)
+    if fee := fee_fact(text, url, where):
+        found["fee"] = fee
 
     m = re.search(r"^(?:event\s+)?(?:venue|location)\s*(?::|-|–)?\s*\n?\s*([^\n]{3,80})$", text, re.I | re.M)
     if m:
@@ -132,12 +167,11 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
     if low and high:
         add("team", show_team(low, high), f"{low}-{high}", "Team size")
     details = html_text(c.get("details") or "")
-    if c.get("paid") in (0, "0", False):
-        add("fee", "Free", "0", "Marked as free on Unstop")
-    elif c.get("paid"):
-        stated = text_facts(details, url, where).get("fee")
-        add("fee", stated.value if stated and stated.key != "0" else "Paid, amount not shown",
-            stated.key if stated else "paid", "Marked as paid on Unstop")
+    charges = [int(float(p["amount"])) for p in c.get("payment_services") or [] if float(p.get("amount") or 0) > 0]
+    if charges:
+        add("fee", " or ".join(map(money, charges[:3])), ",".join(map(str, charges)), "Registration fee")
+    else:
+        add("fee", "Free to register", "0", "Unstop shows no registration fee")
     place = c.get("address_with_country_logo") or {}
     region = {"online": "Online", "offline": "In person", "hybrid": "Hybrid"}.get(c.get("region") or "", "")
     city = squash(place.get("city") or place.get("state") or "")
@@ -145,18 +179,21 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
         value = region if region == "Online" or not city else f"{city} ({region.lower()})"
         add("venue", value, value.lower(), squash(", ".join(x for x in (place.get("address"), city) if x))[:160])
     prizes = [float(p.get("cash") or 0) for p in c.get("prizes") or [] if p.get("currencyCode", "INR") == "INR"]
-    if c.get("overall_prizes"):
-        text = squash(str(c["overall_prizes"]))[:120]
-        add("prize", money(float(text)) if text.isdigit() else text, text.lower(), "Overall prizes")
-    elif sum(prizes):
-        add("prize", f"{money(sum(prizes))} in listed cash prizes", str(int(sum(prizes))), "Prize list")
+    prize_text = squash(str(c.get("overall_prizes") or ""))
+    if sum(prizes):
+        add("prize", money(sum(prizes)), str(int(sum(prizes))), prize_text[:160] or "Total of the listed prizes")
+    elif prize_text:
+        text = prize_text[:120].rstrip(" ,;:")
+        add("prize", money(float(text)) if text.isdigit() else text, text.lower(), "Prizes")
     who = [f.get("name") for f in c.get("filters") or [] if f.get("type") == "eligible" and f.get("name")]
     if who:
         add("eligibility", ", ".join(who[:4]).replace("All", "Open to all"), ",".join(sorted(who)).lower())
 
+    notes = []
     for r in c.get("rounds") or []:
         info = r.get("details") or {}
         info = (info[0] if info else {}) if isinstance(info, list) else info
+        notes.append(html_text(str(info.get("display_text") or "")))
         if info.get("title"):
             out.rounds.append(Round(squash(info["title"])[:120], info.get("start_date"), info.get("end_date")))
     last = out.rounds[-1] if out.rounds else None
@@ -168,6 +205,9 @@ def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
     out.links = [h for h in re.findall(r'href="(https?://[^"]+)"', c.get("details") or "")
                  if "unstop.com" not in h][:10]
     described = text_facts(details, url, "Unstop description")
+    # Later fees are often mentioned only inside a round's own notes.
+    if fee := fee_fact(details + "\n" + "\n".join(notes), url, "Unstop description"):
+        described["fee"] = fee
     if "travel" in described:
         out.facts["travel"] = described.pop("travel")
     inside = Reading(out.title, out.organiser, url, "Unstop description", described) if described else None
@@ -214,7 +254,10 @@ def read_devfolio(page: fetch.Page) -> tuple[Reading, Reading | None] | None:
         a, b = a or b, b or a
         add("dates", show_range(a, b), f"{a.date()}/{b.date()}", "Runs from")
         out.rounds.append(Round("Hackathon", a.isoformat(), b.isoformat()))
-    for name, fact in text_facts(html_text(page.text), page.url, where).items():
+    text = html_text(page.text)
+    if re.search(r"registration\s+costs\?\s*nada\b", text, re.I):
+        add("fee", "Free", "0", "Registration costs? Nada.")
+    for name, fact in text_facts(text, page.url, where).items():
         out.facts.setdefault(name, fact)
     described = text_facts(html_text(str(h.get("desc") or "")), page.url, "Devfolio description")
     return out, Reading(title, "", page.url, "Devfolio description", described) if described else None

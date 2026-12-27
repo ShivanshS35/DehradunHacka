@@ -2,7 +2,11 @@
 
 Paste one link. Know before you register.
 
-HackCheck reads a hackathon page and shows its key details with sources, points out details that don't match, lists the organiser's past events, checks the dates against your exams, writes the questions worth asking, and alerts you when something changes.
+HackCheck reads a hackathon page and shows its key details with sources, points out later fees and details that don't match, lists the organiser's past events, checks the dates against your exams, writes the questions worth asking, and alerts you when something changes.
+
+![HackCheck home page](docs/home.png)
+
+![A sample report](docs/report.png)
 
 By Team Squirtle. Not affiliated with Unstop or Devfolio.
 
@@ -66,6 +70,7 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 
 ## Known limits
 
+- Details are read by rules and can be wrong. Every one links to its source, so check before relying on it.
 - Sites that block automated reading, such as Devpost, can't be checked. HackCheck says so and does not try to get around it.
 - Organiser history covers Unstop only. Its public data does not say whether winners were announced.
 - On sites other than Unstop and Devfolio, details come from simple text rules, so more of them show as "Not found".
@@ -108,7 +113,7 @@ What is different online:
 
 - Saved events are re-checked **once a day**, because Vercel's free plan allows no more than that. The run starts between 1:00 and 2:00 UTC and stops after about 4 minutes. Events it didn't reach go first the next day.
 - Pages that only work with a full browser can't be read. Unstop and Devfolio don't need one.
-- Secure cookies, visitor addresses and the site address are set up automatically. For a custom domain, set `SITE_URL`.
+- Secure cookies, visitor addresses and the site address are set up automatically. For a custom domain, set `SITE_URL` and change the `og:image` address in `frontend/index.html`.
 - Email alerts need the `SMTP_` settings and `MAIL_FROM`, added as environment variables in Vercel.
 
 To use another host instead, set `DATABASE_URL`, `SITE_URL`, `SECURE_COOKIES=true` and `CRON_SECRET`. Set `TRUST_PROXY=true` only if that host overwrites the `X-Forwarded-For` header.

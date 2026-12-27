@@ -1,6 +1,6 @@
 """Everything worked out from the facts: mismatches, questions, clashes, changes, history."""
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import quote
 
 from . import fetch
@@ -10,6 +10,17 @@ from .readers import is_attendance, parse_date, unstop_json
 COMPARED = ("deadline", "team", "fee", "venue", "dates")
 
 
+def _covered(fee: str, listed: list[str]) -> bool:
+    """Is this fee one of the listed ones, allowing for "per person" against a whole team's total?"""
+    each = int(fee.rstrip("p"))
+    for other in listed:
+        total = int(other.rstrip("p"))
+        if each == total or (fee.endswith("p") and total % each == 0 and total // each <= 10) \
+                or (other.endswith("p") and each % total == 0 and each // total <= 10):
+            return True
+    return False
+
+
 def _agree(field: str, a: str, b: str) -> bool:
     if a == b or not a or not b:
         return True
@@ -17,7 +28,11 @@ def _agree(field: str, a: str, b: str) -> bool:
         (al, ah), (bl, bh) = a.split("-"), b.split("-")
         return ah == bh and ("?" in (al, bl) or al == bl)
     if field == "fee":
-        return "paid" in (a, b) and "0" not in (a, b)
+        return a != "0" and b != "0" and all(_covered(x, a.split(",")) for x in b.split(","))
+    if field == "dates":
+        (a1, a2), (b1, b2) = a.split("/"), b.split("/")
+        # Text often gives one day only; that agrees with any range containing it.
+        return (b1 == b2 and a1 <= b1 <= a2) or (a1 == a2 and b1 <= a1 <= b2)
     if field == "venue":
         words = [set(x.replace("(", " ").replace(")", " ").replace(",", " ").split()) for x in (a, b)]
         # Only call it a mismatch when one side says online-only and the other names a place.
@@ -54,7 +69,10 @@ def questions(main: Reading, found: list[dict]) -> dict:
     if "travel" in missing and main.facts.get("venue") and main.facts["venue"].key == "online":
         missing.remove("travel")
     asks = [ASK[n] for n in missing]
-    asks += [f"The {m['label'].lower()} is {m['a']['value']} in one place and {m['b']['value']} in another. "
+    asks += [(f"Registration looks free, but the page also mentions {m['b']['value']}. " if m["a"]["value"].startswith("Free")
+              else f"One place says the fee is {m['a']['value']}, another says {m['b']['value']}. ") +
+             "What will we have to pay in total, and when?" if m["field"] == "fee" else
+             f"The {m['label'].lower()} is {m['a']['value']} in one place and {m['b']['value']} in another. "
              "Which one is correct?" for m in found]
     message = ""
     if asks:
@@ -97,9 +115,21 @@ def changed(old: dict, new: dict) -> list[dict]:
     out = []
     for name in WATCHED:
         a, b = old["facts"].get(name), new["facts"].get(name)
-        if a and b and a["key"] != b["key"]:
+        if not a or not b:
+            continue
+        # A deadline can move by hours on the same day.
+        moved = name == "deadline" and "," in a["value"] and "," in b["value"] and a["value"] != b["value"]
+        if a["key"] != b["key"] or moved:
             out.append({"field": name, "label": LABELS[name], "old": a["value"], "new": b["value"]})
     return out
+
+
+def is_over(data: dict) -> bool:
+    """True once the last day has passed, so there is nothing left to watch."""
+    dates = data["facts"].get("dates")
+    last = max([r["end"][:10] for r in data.get("rounds", []) if r.get("end")]
+               + ([dates["key"].split("/")[1]] if dates else []), default="")
+    return bool(last) and last < (datetime.now(UTC).date() - timedelta(days=1)).isoformat()
 
 
 def windows(data: dict) -> list[tuple[str, date, date]]:
