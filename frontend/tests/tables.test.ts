@@ -62,3 +62,11 @@ test("a big timetable is not cut short", () => {
 test("headings the OCR ran together still count", () => assert.deepEqual(
   read([[["Date", "CourseCode", "CourseTitle"], ["05/01/2027", "TCS 601", "Compiler Design"], ["07/01/2027", "TCS 604", "Computer Networks"]]], true).map(t => t.split(" | ")[0]),
   ["TCS 601 Compiler Design", "TCS 604 Computer Networks"]));
+
+test("no exam, a missing year, and a date that doesn't match its day", () => {
+  const got = findInBoxes([table([["DATE", "DAY", "TIME", "CSE"], ["14-Dec-26", "Monday", "9:30 AM", "26MA101BSL Calculus for Engineers"], ["16-Dec-26", "Wednesday", "9:30 AM", "26PH103BSL Physics"],
+    ["24-Dec-26", "Thursday", "9:30 AM", "NoExam"], ["26-Dec-", "Saturday", "9:30 AM", "26CE102PCP Cloud ERP"], ["28-Dec-26", "Sunday", "9:30 AM", "26CE109PCP Ethics"]])], TODAY, true);
+  assert.deepEqual(got.map(g => [g.title, g.start]), [["26MA101BSL Calculus for Engineers", "2026-12-14"], ["26PH103BSL Physics", "2026-12-16"], ["26CE102PCP Cloud ERP", "2026-12-26"], ["26CE109PCP Ethics", "2026-12-28"]]);
+  assert.match(got[3].note, /says Sunday, but this date is a Monday/);
+  assert.equal(got[0].note, "");
+});

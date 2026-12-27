@@ -65,7 +65,7 @@ function tidy(text: string): string {
     .replace(/^(?:\(?\d{1,3}\s*[.):]|\d{1,3}\s+(?=[A-Za-z]))\s*/, "").replace(/^(?:[\s,;:.\-–—/&]|(?:to|till|until|from|on|and)\s)+|(?:[\s,;:\-–—/&(]|\s(?:to|till|until|from|on|and)$)+$/gi, "").trim();
 }
 const letters = (t: string) => (t.match(/\p{L}/gu) ?? []).length;
-const isCode = (t: string) => /^[A-Z]{1,5}[\s-]?\d{2,5}[A-Z]?$/i.test(t);
+const isCode = (t: string) => /^\d{0,2}[A-Z]{1,5}[\s-]?\d{2,5}[A-Z]{0,4}$/i.test(t);
 const good = (t: string) => letters(t) >= 3 || (letters(t) >= 2 && t.length <= 4) || isCode(t);
 const isHeading = (t: string) => /\b(?:time\s?-?table|date\s?-?sheet|schedule|semester|university|institute|college|department|board\s+of|instructions?|roll\s*n|name\s*:|note\s*:|examinations?\s*,?\s*(?:20\d\d|\w+\s+20\d\d)|academic\s+year|programme|reporting|candidate)\b/i.test(t);
 
@@ -77,8 +77,12 @@ function calendar(whole: string[], today: string): (hit: Hit) => When | null {
   const plain = whole.filter(t => !OTHER.test(t)).flatMap(t => dates(t).flatMap(h => h.parts)).filter(p => !p.fixed);
   const monthFirst = plain.some(p => p.m > 12) && !plain.some(p => p.d > 12);
   const now = +today.slice(0, 4);
+  // Years written in the file's own dates, most common first: a date missing its year belongs with them.
+  const tally = new Map<number, number>();
+  for (const p of whole.filter(t => !OTHER.test(t)).flatMap(t => dates(t).flatMap(h => h.parts))) if (p.y && p.y >= now - 1 && p.y <= now + 2) tally.set(p.y, (tally.get(p.y) ?? 0) + 1);
+  const usual = [...tally].sort((a, b) => b[1] - a[1])[0];
   const years = whole.filter(t => !OTHER.test(t)).flatMap(t => [...t.matchAll(/\b20\d{2}\b/g)].map(m => +m[0])).filter(y => y >= now - 1 && y <= now + 2);
-  const onlyYear = new Set(years).size === 1 ? years[0] : undefined;
+  const onlyYear = usual && usual[1] >= 2 ? usual[0] : new Set(years).size === 1 ? years[0] : undefined;
 
   return hit => {
     let guessed = false;
@@ -198,7 +202,7 @@ export function findExams(rows: Cell[][], today: string, scanned = false): Found
   return found.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0).slice(0, 3000);
 }
 
-const COURSE = /\b[A-Z]{2,5}[\s-]?\d{3,4}[A-Z]{0,2}\b/g;
+const COURSE = /\b\d{0,2}[A-Z]{2,5}[\s-]?\d{3,4}[A-Z]{0,4}\b/g;
 /** A box may hold several papers, each starting with its course code. */
 function papers(text: string): string[] {
   const at = [...text.matchAll(COURSE)].map(m => m.index!);
@@ -208,7 +212,9 @@ function papers(text: string): string[] {
   const lead = text.slice(0, at[0]).trim();
   return [...(good(lead) ? [lead] : []), ...at.map((from, i) => text.slice(from, at[i + 1]))];
 }
-const SKIP = /^(?:holiday|break|lunch|gap|no\s+(?:exam|paper)s?|preparation.*|nil|na|n\/a|-+|x+|sunday|gazetted.*)$/i;
+const NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEK = [/\bsun(?:day)?\b/i, /\bmon(?:day)?\b/i, /\btue(?:s(?:day)?)?\b/i, /\bwed(?:nesday)?\b/i, /\bthu(?:rs(?:day)?)?\b/i, /\bfri(?:day)?\b/i, /\bsat(?:urday)?\b/i];
+const SKIP = /^(?:holiday|break|lunch|gap|no\s*(?:exam|paper)s?|preparation.*|nil|na|n\/a|-+|x+|sunday|gazetted.*)$/i;
 const SIDE = /\b(?:time|session|shift|slot|day|s\.?\s?no|sr\.?\s?no|sl\.?\s?no|room|hall|venue|sem(?:ester)?|program(?:me)?|branch|year|class|section|dept|department|school|duration|marks|credits?|faculty|strength|students?|type|remarks?|batch)\b/i;
 
 /** Finds exams in tables whose boxes are known. Works with dates down the side or along the top,
@@ -292,7 +298,10 @@ export function findInBoxes(pages: Box[][], today: string, scanned = false): Fou
       const mark = marks.find(m => m.y0 - 3 <= midY(b) && midY(b) <= m.y1 + 3);
       if (!mark) continue;
       const head = headOf(b), beside = boxes.filter(o => o !== b && o.y0 - 3 <= midY(b) && midY(b) <= o.y1 + 3 && !inCol(o));
-      const note = mark.carried && mark.when ? "The date comes from the page before, so please check it" : "";
+      // The day of the week, when given, is a free check on the date.
+      const day = [mark, ...beside.filter(o => o.text.length < 40)].map(o => WEEK.findIndex(w => w.test(o.text))).find(n => n >= 0);
+      const off = day !== undefined && !!mark.when && mark.when.start === mark.when.end && new Date(mark.when.start + "T00:00Z").getUTCDay() !== day;
+      const note = off ? `The timetable says ${NAMES[day!]}, but this date is a ${NAMES[new Date(mark.when!.start + "T00:00Z").getUTCDay()]}. Please check it` : mark.carried && mark.when ? "The date comes from the page before, so please check it" : "";
       if (named.length) {
         if (!named.some(h => h.x0 - 3 <= midX(b) && midX(b) <= h.x1 + 3)) continue;
         const code = beside.find(o => HEAD.code.test(headOf(o)) && isCode(tidy(o.text)))?.text ?? "";

@@ -1,7 +1,8 @@
 /** Turns a timetable file into rows of text. Everything happens in the browser: the file is never uploaded. */
-import { cleanPicture } from "./cleanPicture";
+import { cleanPicture, strips } from "./cleanPicture";
 import { findExams, findInBoxes, textRows, type Cell, type Found } from "./examDates";
-import { boxUp, pdfLines, type Box, type Piece } from "./tables";
+import { codesOf, vote, type Word } from "./ocrText";
+import { boxUp, cells, pdfLines, type Box, type Piece } from "./tables";
 
 export const ACCEPT = ".pdf,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.heic";
 const MAX_MB = 15, MAX_PAGES = 30, MAX_SCANS = 8;
@@ -123,18 +124,22 @@ async function photo(file: File, say: Say): Promise<Result> {
   let image: ImageBitmap;
   try { image = await createImageBitmap(file); } catch { throw new Error(/\.hei[cf]$/i.test(file.name) ? "This browser can’t open iPhone HEIC photos. Take a screenshot of it, or save it as JPG, then try again." : "We couldn’t open that picture. Try a PNG or JPG."); }
   // OCR reads small print better when it is enlarged, and huge photos only slow it down.
-  const scale = Math.min(3, Math.max(0.2, 2400 / Math.max(image.width, image.height)));
+  // A small screenshot has tiny letters, so it is enlarged more, up to about five million pixels.
+  const scale = Math.max(0.2, Math.max(image.width, image.height) < 1300 ? Math.min(4.5, Math.sqrt(5e6 / (image.width * image.height)), 6000 / Math.max(image.width, image.height)) : Math.min(3, 2400 / Math.max(image.width, image.height)));
   const canvas = document.createElement("canvas");
   canvas.width = image.width * scale; canvas.height = image.height * scale;
-  const pen = canvas.getContext("2d")!;
+  const pen = canvas.getContext("2d", { willReadFrequently: true })!;
   pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.imageSmoothingQuality = "high";
   pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const small = document.createElement("canvas");
+  if (scale > 1) { small.width = image.width; small.height = image.height; const q = small.getContext("2d", { willReadFrequently: true })!; q.fillStyle = "#fff"; q.fillRect(0, 0, small.width, small.height); q.drawImage(image, 0, 0); }
   image.close();
   const reader = await startReader(say);
-  try { say("Reading the picture…"); const { rows, boxes } = await reader.read(canvas); return { pages: [boxes], rows, scanned: true, note: "" }; } finally { await reader.stop(); }
+  try { say("Reading the picture…"); const { rows, boxes, tiny } = await reader.read(canvas, scale > 1 ? { canvas: small, scale } : undefined); return { pages: [boxes], rows, scanned: true, note: tiny ? "The writing in this picture is very small, so course codes may be slightly off. A bigger screenshot or the original PDF reads better." : "" }; } finally { await reader.stop(); }
 }
 
-type Reader = { read: (canvas: HTMLCanvasElement) => Promise<{ rows: Cell[][]; boxes: Box[] }>; stop: () => Promise<unknown> };
+type Reader = { read: (canvas: HTMLCanvasElement, raw?: { canvas: HTMLCanvasElement; scale: number }) => Promise<{ rows: Cell[][]; boxes: Box[]; tiny?: boolean }>; stop: () => Promise<unknown> };
 async function startReader(say: Say): Promise<Reader> {
   say("Getting the text reader ready. The first time takes a little longer…");
   const { createWorker, OEM, PSM } = await import("tesseract.js");
@@ -145,15 +150,15 @@ async function startReader(say: Say): Promise<Reader> {
   await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: "1" });
   return {
     stop: () => worker.terminate(),
-    async read(picture) {
+    async read(picture, raw) {
       const look = async (turned: HTMLCanvasElement) => {
-        const { canvas, lines } = cleanPicture(turned);
+        const { canvas, lines, turned: tilted } = cleanPicture(turned);
         const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
         const words = (data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => {
           const h = l.bbox.y1 - l.bbox.y0;
           return l.words.filter(w => w.confidence > 25).map(w => ({ text: w.text, sure: w.confidence, x: w.bbox.x0, y: (w.bbox.y0 + w.bbox.y1) / 2, line: (l.bbox.y0 + l.bbox.y1) / 2, w: w.bbox.x1 - w.bbox.x0, h }));
         })));
-        return { canvas, lines, words, clear: words.filter(w => w.sure > 70 && /[a-z\d]{3}/i.test(w.text)).length };
+        return { canvas, lines, words, asGiven: !tilted && turned === picture, clear: words.filter(w => w.sure > 70 && /[a-z\d]{3}/i.test(w.text)).length };
       };
       let best = await look(picture);
       // Few clear words usually means the page is on its side or upside down.
@@ -167,7 +172,38 @@ async function startReader(say: Say): Promise<Reader> {
       const k = 800 / best.canvas.width;
       const words = best.words.map(w => ({ text: fixDigits(w.text), x: w.x * k, y: w.line * k, w: w.w * k, h: w.h * k }));
       const lines = best.lines.map(l => ({ x0: l.x0 * k, y0: l.y0 * k, x1: l.x1 * k, y1: l.y1 * k }));
-      return { rows: toRows(words, true), boxes: boxUp(words, lines).boxes };
+      const rows = toRows(words, true), boxes = boxUp(words, lines).boxes, all = cells(best.lines);
+      if (all.length < 6) return { rows, boxes };
+      // A real table: read it again box by box, which is far surer for small print and coloured boxes.
+      say("Reading the table…");
+      type Cut = (typeof all)[number];
+      const readings = new Map<Cut, Word[][]>(all.map(c => [c, []]));
+      const sizes: number[] = [];
+      const pass = async (which: Cut[], size: { line: number; bold: number }) => {
+        // Cut from the picture as it came where possible: enlarging tiny print twice blurs it.
+        const from = raw && raw.scale > 1 && best.asGiven ? raw : { canvas: best.canvas, scale: 1 }, f = 1 / from.scale;
+        const areas = which.map(of => ({ of, area: { x0: of.x0 * f, x1: of.x1 * f, y0: of.y0 * f, y1: of.y1 * f } }));
+        for (const { canvas, parts } of strips(from.canvas, areas, size)) {
+          const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
+          const lines = (data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines)).map(l => ({ y: (l.bbox.y0 + l.bbox.y1) / 2, x: l.bbox.x0, words: l.words.map(w => ({ text: fixDigits(w.text), sure: w.confidence })) }));
+          for (const p of parts) sizes.push(from === raw ? p.small : p.small / (raw?.scale ?? 1));
+          for (const { of, y0, y1 } of parts) readings.get(of)!.push(lines.filter(l => l.y >= y0 && l.y < y1).sort((a, b) => a.y - b.y).flatMap(l => l.words));
+          canvas.width = canvas.height = 0;
+        }
+      };
+      await pass(all, { line: 36, bold: 1.6 });
+      // Below about five pixels a letter is a smudge: better to say so than to list nonsense.
+      const tall = sizes.sort((a, b) => a - b)[sizes.length >> 1] ?? 99;
+      if (raw && tall < 5) throw new Error("The writing in this picture is too small to read. Zoom in on the timetable and take a new screenshot, or use the original PDF.");
+      // Anything it wasn't sure of is read again at other sizes and weights, and the readings vote.
+      const unsure = all.filter(c => readings.get(c)!.some(r => r.length && r.some(w => w.sure < 80))).slice(0, 150);
+      const again = [{ line: 27, bold: 1 }, { line: 45, bold: 1 }, { line: 54, bold: 1.6 }];
+      for (const [i, size] of again.entries()) if (unsure.length) { say(`Double-checking small print, ${i + 1} of ${again.length}…`); await pass(unsure, size); }
+      const codes = codesOf([...readings.values()]);
+      const read = all.flatMap(c => { const text = vote(readings.get(c)!, codes); return text ? [{ text, x0: c.x0 * k, x1: c.x1 * k, y0: c.y0 * k, y1: c.y1 * k }] : []; });
+      // Keep anything the first reading found outside the boxes that were cut out, so a missed line can't lose a column.
+      const covered = (b: Box) => read.some(r => r.x0 < (b.x0 + b.x1) / 2 && (b.x0 + b.x1) / 2 < r.x1 && r.y0 < (b.y0 + b.y1) / 2 && (b.y0 + b.y1) / 2 < r.y1 || (r.x0 + r.x1) / 2 > b.x0 && (r.x0 + r.x1) / 2 < b.x1 && (r.y0 + r.y1) / 2 > b.y0 && (r.y0 + r.y1) / 2 < b.y1);
+      return { rows, boxes: read.length ? [...read, ...boxes.filter(b => !covered(b))] : boxes, tiny: !!raw && tall < 9 };
     },
   };
 }

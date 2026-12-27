@@ -2,7 +2,7 @@
 import type { Line } from "./tables";
 
 /** `lines` are the table's own lines, in the cleaned picture's pixels. */
-export function cleanPicture(source: HTMLCanvasElement): { canvas: HTMLCanvasElement; lines: Line[] } {
+export function cleanPicture(source: HTMLCanvasElement): { canvas: HTMLCanvasElement; lines: Line[]; turned: boolean } {
   const pen = source.getContext("2d", { willReadFrequently: true })!;
   const { width, height } = source;
   const picture = pen.getImageData(0, 0, width, height);
@@ -23,7 +23,7 @@ export function cleanPicture(source: HTMLCanvasElement): { canvas: HTMLCanvasEle
   const p = out.getContext("2d", { willReadFrequently: true })!, flat = p.getImageData(0, 0, out.width, out.height);
   const lines = liftLines(flat);
   p.putImageData(flat, 0, 0);
-  return { canvas: out, lines };
+  return { canvas: out, lines, turned: out !== source };
 }
 
 /** Light text on a dark patch, such as a coloured heading or a dark-mode screenshot, is flipped to dark on light. */
@@ -92,37 +92,127 @@ function tilt({ data: d, width, height }: ImageData): number {
   return best(rough - 0.5, rough + 0.5, 0.1);
 }
 
-/** Whitens dark runs too long to be part of a letter, and returns them as lines. */
+type Run = { at: number; from: number; to: number };
+type Stroke = { first: number; last: number; from: number; to: number; runs: Run[] };
+
+/** Finds the table's lines, whitens them, and returns them. In small bold print letters blur into long dark runs too,
+ *  so a run only counts when it has clear space on both sides, or reaches lines going the other way at both ends. */
 function liftLines({ data: d, width, height }: ImageData): Line[] {
-  const lines: Line[] = [];
-  const long = Math.max(60, Math.round(Math.max(width, height) * 0.035));
+  const long = Math.min(120, Math.max(60, Math.round(Math.max(width, height) * 0.035)));
   const dark = new Uint8Array(width * height), wipe = new Uint8Array(width * height);
   for (let i = 0; i < dark.length; i++) dark[i] = d[i * 4] < INK + 30 ? 1 : 0;
-  const scan = (count: number, length: number, index: (line: number, at: number) => number, side: number, level: boolean) => {
-    const near: Line[] = [];
+
+  const strokes = (count: number, length: number, index: (line: number, at: number) => number): Stroke[] => {
+    const out: Stroke[] = [];
+    let recent: Stroke[] = [];
     for (let line = 0; line < count; line++) {
       let from = -1, last = -9;
-      for (let at = 0; at <= length; at++) {
-        if (at < length && dark[index(line, at)]) { if (at - last > 3) from = at; last = at; }
-        else if (from >= 0 && at - last > 3 || at === length) {
-          if (from >= 0 && last - from >= long) {
-            // A drawn line is a few pixels thick: rows of pixels that touch are one line.
-            const old = near.findLast(l => level ? line - l.y1 <= 4 && from <= l.x1 && last >= l.x0 : line - l.x1 <= 4 && from <= l.y1 && last >= l.y0);
-            if (old && level) { old.y1 = line; old.x0 = Math.min(old.x0, from); old.x1 = Math.max(old.x1, last); }
-            else if (old) { old.x1 = line; old.y0 = Math.min(old.y0, from); old.y1 = Math.max(old.y1, last); }
-            else near.push(level ? { x0: from, x1: last, y0: line, y1: line } : { x0: line, x1: line, y0: from, y1: last });
-          }
-          if (from >= 0 && last - from >= long) for (let k = from; k <= last; k++) for (const s of [-side, side])
-            // Outwards from the line through its soft edge, a few pixels at most.
-            for (let n = 0, j = index(line, k); n <= 5 && j >= 0 && j < wipe.length && (n < 2 || d[j * 4] < 250); n++, j += s) wipe[j] = 1;
-          from = -1;
+      const close = () => {
+        if (from >= 0 && last - from >= long) {
+          // A drawn line is a few pixels thick: rows of pixels that touch are one line.
+          const old = recent.findLast(s => line - s.last <= 4 && from <= s.to && last >= s.from), run = { at: line, from, to: last };
+          if (old) { old.last = line; old.from = Math.min(old.from, from); old.to = Math.max(old.to, last); old.runs.push(run); }
+          else { const s = { first: line, last: line, from, to: last, runs: [run] }; out.push(s); recent.push(s); }
         }
-      }
+        from = -1;
+      };
+      for (let at = 0; at < length; at++) if (dark[index(line, at)]) { if (at - last > 3) { close(); from = at; } last = at; }
+      close();
+      if (line % 16 === 0) recent = recent.filter(s => line - s.last <= 4);
     }
-    for (const l of near) lines.push(level ? { ...l, y0: (l.y0 + l.y1) / 2, y1: (l.y0 + l.y1) / 2 } : { ...l, x0: (l.x0 + l.x1) / 2, x1: (l.x0 + l.x1) / 2 });
+    return out;
   };
-  scan(height, width, (y, x) => y * width + x, width, true);
-  scan(width, height, (x, y) => y * width + x, 1, false);
+  const across = (y: number, x: number) => y * width + x, along = (x: number, y: number) => y * width + x;
+  const clear = (s: Stroke, count: number, index: (line: number, at: number) => number) => [-1, 1].every(side => {
+    let ink = 0, all = 0;
+    // Start past the line's own soft edge, which is wider on an enlarged picture.
+    const start = 4 + Math.ceil((s.last - s.first + 1) * 0.6);
+    for (let off = start; off <= start + 8; off += 2) {
+      const line = side < 0 ? s.first - off : s.last + off;
+      if (line < 0 || line >= count) continue;
+      for (let at = s.from; at <= s.to; at += 2) { all++; ink += dark[index(line, at)]; }
+    }
+    return ink <= all * 0.16;
+  });
+  const thin = (s: Stroke) => s.last - s.first <= 24;
+  const level = strokes(height, width, across).filter(thin), upright = strokes(width, height, along).filter(thin);
+  const meets = (s: Stroke, others: Stroke[]) => [s.from, s.to].every(end => others.some(o => Math.abs((o.first + o.last) / 2 - end) <= 12 && o.from - 12 <= s.last && o.to + 12 >= s.first));
+  const sureUp = upright.filter(s => clear(s, width, along)), sureLevel = level.filter(s => clear(s, height, across));
+  const rows = level.filter(s => sureLevel.includes(s) || meets(s, sureUp)), cols = upright.filter(s => sureUp.includes(s) || meets(s, sureLevel));
+
+  const rub = (list: Stroke[], index: (line: number, at: number) => number, side: number) => {
+    // Outwards from the line through its soft edge, a few pixels at most.
+    for (const { runs } of list) for (const r of runs) for (let k = r.from; k <= r.to; k++) for (const s of [-side, side])
+      for (let n = 0, j = index(r.at, k); n <= 5 && j >= 0 && j < wipe.length && (n < 2 || d[j * 4] < 250); n++, j += s) wipe[j] = 1;
+  };
+  rub(rows, across, width); rub(cols, along, 1);
   for (let i = 0; i < wipe.length; i++) if (wipe[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
-  return lines;
+  const mid = (s: Stroke) => (s.first + s.last) / 2;
+  return [...rows.map(s => ({ x0: s.from, x1: s.to, y0: mid(s), y1: mid(s) })), ...cols.map(s => ({ x0: mid(s), x1: mid(s), y0: s.from, y1: s.to }))];
+}
+
+type Area = { x0: number; y0: number; x1: number; y1: number };
+/** `small` is how tall one line of writing was in the picture as given, in pixels. */
+export type Strip<T> = { canvas: HTMLCanvasElement; parts: { of: T; y0: number; y1: number; small: number }[] };
+type Grey = { data: Float32Array; w: number; h: number };
+
+/** Enlarges or shrinks with a Lanczos filter: much crisper on tiny print than a browser's own scaling. */
+function resize({ data, w, h }: Grey, scale: number): Grey {
+  const kernel = (x: number) => x === 0 ? 1 : Math.abs(x) >= 3 ? 0 : 3 * Math.sin(Math.PI * x) * Math.sin(Math.PI * x / 3) / (Math.PI * Math.PI * x * x);
+  const plan = (from: number, to: number) => Array.from({ length: to }, (_, i) => {
+    const at = (i + 0.5) * from / to - 0.5, wide = Math.max(1, from / to), first = Math.ceil(at - 3 * wide), take: [number, number][] = [];
+    let sum = 0;
+    for (let k = first; k <= at + 3 * wide; k++) { const v = kernel((k - at) / wide); sum += v; take.push([Math.min(from - 1, Math.max(0, k)), v]); }
+    return take.map(([k, v]) => [k, v / sum] as const);
+  });
+  const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale)), across = plan(w, W), down = plan(h, H);
+  const mid = new Float32Array(W * h), out = new Float32Array(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) { let v = 0; for (const [k, f] of across[x]) v += data[y * w + k] * f; mid[y * W + x] = v; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 0; for (const [k, f] of down[y]) v += mid[k * W + x] * f; out[y * W + x] = Math.min(255, Math.max(0, v)); }
+  return { data: out, w: W, h: H };
+}
+
+/** Cuts the text out of each box and lays the pieces one below another at a comfortable size, so OCR can't mix up columns.
+ *  `line` is the height to give a line of writing; `bold` above 1 darkens faint print. */
+export function strips<T>(source: HTMLCanvasElement, boxes: { of: T; area: Area }[], look: { line: number; bold: number }): Strip<T>[] {
+  const pen = source.getContext("2d", { willReadFrequently: true })!, GAP = 44, TALL = 5000, EDGE = 24;
+  const inset = source.width < 700 ? 2 : 4;
+  const cuts = boxes.flatMap(({ of, area }) => {
+    const x = Math.max(0, Math.ceil(area.x0 + inset)), y = Math.max(0, Math.ceil(area.y0 + inset)), w = Math.min(source.width, Math.floor(area.x1 - inset + 1)) - x, h = Math.min(source.height, Math.floor(area.y1 - inset + 1)) - y;
+    if (w < 8 || h < 6) return [];
+    const { data } = pen.getImageData(x, y, w, h), grey = new Float32Array(w * h);
+    for (let i = 0; i < grey.length; i++) grey[i] = data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11;
+    // The box's own colour becomes white. A dark box with light writing is flipped first.
+    let sorted = Float32Array.from(grey).sort();
+    if (sorted[sorted.length >> 1] < 95) { for (let i = 0; i < grey.length; i++) grey[i] = 255 - grey[i]; sorted = Float32Array.from(grey).sort(); }
+    const paper = Math.max(40, sorted[Math.floor(sorted.length * 0.85)]);
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    for (let i = 0; i < grey.length; i++) { grey[i] = Math.min(255, grey[i] / paper * 255); if (grey[i] < 150) { rows[Math.floor(i / w)]++; cols[i % w]++; } }
+    const top = rows.findIndex(n => n > 0), left = cols.findIndex(n => n > 0);
+    if (top < 0) return [];
+    const bottom = rows.findLastIndex(n => n > 0), right = cols.findLastIndex(n => n > 0);
+    // Height of one line of writing: the middle of the runs of inked rows.
+    const runs: number[] = [];
+    for (let r = top, from = -1; r <= bottom + 1; r++) { if (r <= bottom && rows[r]) { if (from < 0) from = r; } else if (from >= 0) { runs.push(r - from); from = -1; } }
+    const lines = runs.filter(n => n >= 4).sort((a, b) => a - b), line = lines[lines.length >> 1];
+    if (!line || right - left < 4) return [];
+    const x0 = Math.max(0, left - 2), y0 = Math.max(0, top - 2), cw = Math.min(w, right + 3) - x0, ch = Math.min(h, bottom + 3) - y0, cut = new Float32Array(cw * ch);
+    for (let r = 0; r < ch; r++) cut.set(grey.subarray((y0 + r) * w + x0, (y0 + r) * w + x0 + cw), r * cw);
+    return [{ of, small: line, ...resize({ data: cut, w: cw, h: ch }, Math.min(8, Math.max(0.4, line > 90 ? 1 : look.line / line))) }];
+  });
+  const out: Strip<T>[] = [];
+  for (let i = 0; i < cuts.length;) {
+    let tall = EDGE, wide = 0, j = i;
+    while (j < cuts.length && (j === i || tall + cuts[j].h < TALL)) { tall += cuts[j].h + GAP; wide = Math.max(wide, cuts[j].w); j++; }
+    const canvas = document.createElement("canvas"); canvas.width = wide + EDGE * 2; canvas.height = tall;
+    const p = canvas.getContext("2d")!; p.fillStyle = "#fff"; p.fillRect(0, 0, canvas.width, canvas.height);
+    const parts: Strip<T>["parts"] = []; let y = EDGE;
+    for (const c of cuts.slice(i, j)) {
+      const piece = p.createImageData(c.w, c.h);
+      for (let k = 0; k < c.data.length; k++) { const v = 255 * (c.data[k] / 255) ** look.bold; piece.data[k * 4] = piece.data[k * 4 + 1] = piece.data[k * 4 + 2] = v; piece.data[k * 4 + 3] = 255; }
+      p.putImageData(piece, EDGE, y); parts.push({ of: c.of, y0: y - GAP / 2, y1: y + c.h + GAP / 2, small: c.small }); y += c.h + GAP;
+    }
+    out.push({ canvas, parts }); i = j;
+  }
+  return out;
 }

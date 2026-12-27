@@ -22,6 +22,38 @@ export function boxUp(pieces: Piece[], lines: Line[]): { boxes: Box[]; loose: Pi
   return { loose, boxes: [...found.values()].map(({ box, pieces }) => ({ ...box, text: flow(pieces) })) };
 }
 
+/** Every box the lines make, with or without text in it. */
+export function cells(lines: Line[]): Omit<Box, "text">[] {
+  const level = lines.filter(l => l.x1 - l.x0 > l.y1 - l.y0).sort((a, b) => a.y0 - b.y0), upright = lines.filter(l => l.x1 - l.x0 <= l.y1 - l.y0).sort((a, b) => a.x0 - b.x0);
+  // A screenshot often ends partway through a box: where several lines stop together at the edge, close it off.
+  const shut = (ends: number[], pick: (all: number[]) => number, near: number[], make: (at: number) => Line, list: Line[]) => {
+    const at = pick(ends);
+    if (ends.filter(e => Math.abs(e - at) <= 12).length >= 3 && !near.some(n => Math.abs(n - at) <= 14)) list.push(make(at));
+  };
+  if (upright.length > 2 && level.length > 2) {
+    const x0 = upright[0].x0, x1 = upright.at(-1)!.x0, y0 = Math.min(...level.map(l => l.y0)), y1 = Math.max(...level.map(l => l.y0));
+    shut(upright.map(l => l.y1), all => Math.max(...all), level.map(l => l.y0), y => ({ x0, x1, y0: y, y1: y }), level);
+    shut(upright.map(l => l.y0), all => Math.min(...all), level.map(l => l.y0), y => ({ x0, x1, y0: y, y1: y }), level);
+    shut(level.map(l => l.x1), all => Math.max(...all), upright.map(l => l.x0), x => ({ x0: x, x1: x, y0, y1 }), upright);
+    shut(level.map(l => l.x0), all => Math.min(...all), upright.map(l => l.x0), x => ({ x0: x, x1: x, y0, y1 }), upright);
+    level.sort((a, b) => a.y0 - b.y0); upright.sort((a, b) => a.x0 - b.x0);
+  }
+  const marks = (at: number[]) => at.sort((a, b) => a - b).filter((n, i) => !i || n - at[i - 1] > 8);
+  const xs = marks(upright.map(l => l.x0)), ys = marks(level.map(l => l.y0));
+  if (xs.length * ys.length > 30_000) return [];
+  const out = new Map<string, Omit<Box, "text">>();
+  for (let i = 1; i < ys.length; i++) for (let j = 1; j < xs.length; j++) {
+    const cx = (xs[j - 1] + xs[j]) / 2, cy = (ys[i - 1] + ys[i]) / 2, slack = 6;
+    const beside = upright.filter(l => l.y0 - slack <= cy && cy <= l.y1 + slack), around = level.filter(l => l.x0 - slack <= cx && cx <= l.x1 + slack);
+    const left = beside.findLast(l => l.x0 < cx), right = beside.find(l => l.x0 > cx), top = around.findLast(l => l.y0 < cy), bottom = around.find(l => l.y0 > cy);
+    if (left && right && top && bottom) out.set([left.x0, right.x0, top.y0, bottom.y0].map(n => Math.round(n / 6)).join(), { x0: left.x0, x1: right.x0, y0: top.y0, y1: bottom.y0 });
+  }
+  // Where part of a line was missed, a box can swallow its neighbours. Their own boxes are the ones to trust.
+  const all = [...out.values()], holds = (a: Omit<Box, "text">, b: Omit<Box, "text">) => { const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; return a.x0 < x && x < a.x1 && a.y0 < y && y < a.y1; };
+  const size = (b: Omit<Box, "text">) => (b.x1 - b.x0) * (b.y1 - b.y0);
+  return all.filter(a => !all.some(b => b !== a && size(b) < size(a) * 0.8 && holds(a, b)));
+}
+
 /** Text pieces in reading order, with wrapped lines joined back up. */
 export function flow(pieces: Piece[]): string {
   const rows: Piece[][] = [];
