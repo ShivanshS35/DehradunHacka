@@ -1,0 +1,16 @@
+import type { Report } from "./api";
+
+const f = (value: string, where = "Event listing") => ({ value, key: value, url: "", where, quote: "" });
+
+export const sample: Report = {
+  id: 0, link: "https://example.com/events/codesprint-demo", official_url: "", url: "", title: "CodeSprint Demo 2027", organiser: "Sample Tech Club", reader: "sample",
+  facts: { deadline: f("10 Mar 2027"), team: f("2–4"), fee: f("Free"), venue: f("Pune"), dates: f("13–14 Mar 2027"), prize: f("₹50,000"), eligibility: f("College students") },
+  rounds: [],
+  mismatches: [{ field: "team", label: "Team size", a: { where: "Listing", value: "2–4", url: "", quote: "" }, b: { where: "Organiser’s website", value: "1–3", url: "", quote: "Teams of 1 to 3 members" } }],
+  compared: [], compare_note: "",
+  questions: { missing: ["Travel and stay"], message: "Hi! I'd like to take part in CodeSprint Demo 2027. Before I register, could you please confirm:\n1. Is travel or stay covered for finalists?\n2. The team size is 2–4 in one place and 1–3 in another. Which one is correct?\nThank you!" },
+  history: { status: "ok", note: "Sample data.", found: 3, events: [{ title: "CodeSprint 2026", ended: "2026-03-15", url: "", entries: 0 }, { title: "Web Jam 2025", ended: "2025-09-07", url: "", entries: 0 }, { title: "CodeSprint 2025", ended: "2025-03-16", url: "", entries: 0 }] },
+  changes: [{ label: "Venue", field: "venue", old: "Online", new: "Pune", at: "2027-02-21T09:00:00Z" }],
+  clashes: [{ kind: "exam", round: "Final round", with: "Maths exam", start: "2027-03-14", end: "2027-03-14" }], exam_count: 1,
+  saved: true, checked_at: "2027-02-22T09:00:00Z", first_seen: "2027-02-12T09:00:00Z",
+};

@@ -1,0 +1,138 @@
+"""Everything worked out from the facts: mismatches, questions, clashes, changes, history."""
+import json
+from datetime import UTC, date, datetime
+from urllib.parse import quote
+
+from . import fetch
+from .facts import LABELS, WATCHED, Reading
+from .readers import is_attendance, parse_date, unstop_json
+
+COMPARED = ("deadline", "team", "fee", "venue", "dates")
+
+
+def _agree(field: str, a: str, b: str) -> bool:
+    if a == b or not a or not b:
+        return True
+    if field == "team":
+        (al, ah), (bl, bh) = a.split("-"), b.split("-")
+        return ah == bh and ("?" in (al, bl) or al == bl)
+    if field == "fee":
+        return "paid" in (a, b) and "0" not in (a, b)
+    if field == "venue":
+        words = [set(x.replace("(", " ").replace(")", " ").replace(",", " ").split()) for x in (a, b)]
+        # Only call it a mismatch when one side says online-only and the other names a place.
+        return ("online" in words[0]) == ("online" in words[1]) or "hybrid" in words[0] | words[1]
+    return False
+
+
+def mismatches(main: Reading, others: list[Reading]) -> list[dict]:
+    out = []
+    for other in others:
+        for name in COMPARED:
+            a, b = main.facts.get(name), other.facts.get(name)
+            if a and b and not _agree(name, a.key, b.key):
+                out.append({"field": name, "label": LABELS[name],
+                            "a": {"where": a.where, "value": a.value, "url": a.url, "quote": a.quote},
+                            "b": {"where": b.where, "value": b.value, "url": b.url, "quote": b.quote}})
+    return out
+
+
+ASK = {
+    "deadline": "When does registration close?",
+    "team": "How many people can be in a team?",
+    "fee": "Is there any registration or entry fee?",
+    "venue": "Is the event online or in person, and where is it held?",
+    "dates": "On which dates do we need to attend?",
+    "prize": "What are the prizes?",
+    "eligibility": "Who is allowed to take part?",
+    "travel": "Is travel or stay covered for finalists?",
+}
+
+
+def questions(main: Reading, found: list[dict]) -> dict:
+    missing = [n for n in LABELS if n not in main.facts]
+    if "travel" in missing and main.facts.get("venue") and main.facts["venue"].key == "online":
+        missing.remove("travel")
+    asks = [ASK[n] for n in missing]
+    asks += [f"The {m['label'].lower()} is {m['a']['value']} in one place and {m['b']['value']} in another. "
+             "Which one is correct?" for m in found]
+    message = ""
+    if asks:
+        lines = "\n".join(f"{i}. {q}" for i, q in enumerate(asks, 1))
+        message = (f"Hi! I'd like to take part in {main.title}. Before I register, could you please confirm:\n"
+                   f"{lines}\nThank you!")
+    return {"missing": [LABELS[n] for n in missing], "message": message}
+
+
+def history(main: Reading, event_id: str | None) -> dict:
+    """Past events by the same organiser. Only Unstop offers a public list we can check."""
+    if main.reader != "unstop" or not main.organiser_id:
+        return {"status": "unavailable", "events": [],
+                "note": "We can only look up past events for organisers on Unstop so far."}
+    source = f"https://unstop.com/api/public/opportunity/search-result?opportunity=all&per_page=50&searchTerm={quote(main.organiser)}"
+    try:
+        rows = unstop_json(source.split("/api/public/")[1]).get("data") or []
+    except (fetch.FetchError, AttributeError):
+        return {"status": "failed", "events": [], "note": "We couldn't load the organiser's past events just now."}
+    today = datetime.now(UTC)
+    events, seen = [], set()
+    for r in rows:
+        end = parse_date(r.get("end_date"))
+        if (str(r.get("organization_id")) != main.organiser_id or str(r.get("id")) == event_id
+                or not end or not end.tzinfo or end > today or r["id"] in seen):
+            continue
+        seen.add(r["id"])
+        events.append({"title": str(r.get("title", ""))[:150], "ended": end.date().isoformat(),
+                       "url": r.get("seo_url") if str(r.get("seo_url", "")).startswith("https://")
+                       else "https://unstop.com/" + str(r.get("public_url", "")),
+                       "entries": int(r.get("registerCount") or 0)})
+    events.sort(key=lambda e: e["ended"], reverse=True)
+    return {"status": "ok", "events": events[:8], "found": len(events),
+            "note": "From Unstop's public search, so older or renamed events may be missing. "
+                    "Unstop's public data doesn't say whether winners were announced."}
+
+
+def changed(old: dict, new: dict) -> list[dict]:
+    """Differences worth an alert. A fact we merely failed to read this time is not a change."""
+    out = []
+    for name in WATCHED:
+        a, b = old["facts"].get(name), new["facts"].get(name)
+        if a and b and a["key"] != b["key"]:
+            out.append({"field": name, "label": LABELS[name], "old": a["value"], "new": b["value"]})
+    return out
+
+
+def windows(data: dict) -> list[tuple[str, date, date]]:
+    """The days a student has to be present."""
+    from .facts import Round
+    out = []
+    for r in data.get("rounds", []):
+        r = Round(**r)
+        if is_attendance(r):
+            out.append((r.title, parse_date(r.start).date(), parse_date(r.end).date()))
+    return out
+
+
+def clashes(data: dict, exams: list, saved: list[tuple[int, dict]]) -> list[dict]:
+    out = []
+    mine = windows(data)
+    for title, a, b in mine:
+        for exam in exams:
+            if a <= exam.end and exam.start <= b:
+                out.append({"kind": "exam", "round": title, "with": exam.title,
+                            "start": max(a, exam.start).isoformat(), "end": min(b, exam.end).isoformat()})
+        for event_id, other in saved:
+            for other_title, c, d in windows(other):
+                if a <= d and c <= b:
+                    out.append({"kind": "event", "round": title, "with": f"{other['title']} ({other_title})",
+                                "event_id": event_id, "start": max(a, c).isoformat(), "end": min(b, d).isoformat()})
+    deadline = data["facts"].get("deadline")
+    if deadline:
+        day = date.fromisoformat(deadline["key"])
+        out += [{"kind": "deadline", "round": "Registration deadline", "with": e.title,
+                 "start": day.isoformat(), "end": day.isoformat()} for e in exams if e.start <= day <= e.end]
+    return out
+
+
+def same(a: dict, b: dict) -> bool:
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
