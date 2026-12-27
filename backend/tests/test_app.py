@@ -509,3 +509,26 @@ def test_long_ai_quotes_end_on_a_word(client, gemini, web):
 def test_closer_reading_of_a_fee_is_not_a_change(old, new, alerts):
     a, b = ({"facts": {"fee": {"value": v, "key": k}}} for v, k in (old, new))
     assert len(analysis.changed(a, b)) == alerts
+
+
+# ---------- college fests ----------
+
+def test_fest_link_offers_its_events(client, web, monkeypatch):
+    fest = {"id": 435116, "name": "Tryst", "opportunities": [
+        {"title": "Old CTF", "public_url": "hackathons/old-ctf-1111111", "end_regn_dt": "2020-03-01 15:00:00+05:30"},
+        {"title": "Newer CTF", "public_url": "hackathons/newer-ctf-1111112", "end_regn_dt": "2021-03-01 15:00:00+05:30"},
+        {"title": "CodeSprint", "public_url": "hackathons/codesprint-1234567", "end_regn_dt": "2099-03-01 15:00:00+05:30"},
+        {"title": "No date", "public_url": "events/no-date-1111113", "end_regn_dt": None},
+        {"title": "Odd link", "public_url": "javascript:alert(1)"}]}
+    read = fetch.read
+    monkeypatch.setattr(fetch, "read", lambda url: fetch.Page(url, 200, dumps({"data": fest}).encode(), "application/json")
+                        if url.endswith("/api/public/festival/435116") else read(url))
+    link = "https://unstop.com/college-fests/tryst-iit-delhi-435116"
+    got = client.post("/api/check", json={"url": link}).json()["fest"]
+    assert got["title"] == "Tryst"
+    assert [(e["title"], e["open"]) for e in got["events"]] == [
+        ("CodeSprint", True), ("No date", True), ("Newer CTF", False), ("Old CTF", False)]
+    assert client.post("/api/check", json={"url": got["events"][0]["url"]}).json()["title"] == "CodeSprint"
+    assert "whole college fest" in check(client, official_url=link)["compare_note"]
+    fest["opportunities"] = []
+    assert client.post("/api/check", json={"url": link}).status_code == 422

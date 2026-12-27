@@ -2,7 +2,7 @@
 import hashlib
 import json
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -136,9 +136,17 @@ def text_facts(text: str, url: str, where: str, own_site: bool = False) -> dict[
 
 # ---------- Unstop ----------
 
-def unstop_id(url: str) -> str | None:
+class WholeFest(fetch.FetchError):
+    """The link is a college fest, which holds many events. Carries them so people can pick one."""
+    def __init__(self, title: str, events: list[dict]):
+        super().__init__("That link is a whole college fest. Use the link to one event in it.")
+        self.title, self.events = title, events
+
+
+def unstop_id(url: str, fest: bool = False) -> str | None:
+    """The number of the event in an Unstop link or, with fest=True, of the college fest."""
     parts = urlsplit(url)
-    if parts.hostname not in ("unstop.com", "www.unstop.com"):
+    if parts.hostname not in ("unstop.com", "www.unstop.com") or parts.path.startswith("/college-fests/") != fest:
         return None
     m = re.search(r"-(\d{4,})/?$", parts.path) or re.fullmatch(r"/(?:competition|hackathon)s?/(\d{4,})/?", parts.path)
     return m[1] if m else None
@@ -151,6 +159,27 @@ def unstop_json(path: str) -> dict:
     except (ValueError, KeyError, TypeError):
         raise fetch.FetchError("Unstop didn't return the event details. Please try again.")
     return data
+
+
+def read_fest(fest_id: str):
+    data = unstop_json(f"festival/{fest_id}")
+    if not isinstance(data, dict) or not data.get("name"):
+        raise fetch.FetchError("We couldn't find that college fest on Unstop.")
+    today, events = datetime.now(UTC), []
+    for o in data.get("opportunities") or []:
+        path = str(o.get("public_url") or "")
+        if not o.get("title") or not unstop_id(f"https://unstop.com/{path}"):
+            continue
+        closes = parse_date(o.get("end_regn_dt"))
+        closes = closes if closes and closes.tzinfo else None
+        events.append({"title": squash(str(o["title"]))[:150], "url": f"https://unstop.com/{path}",
+                       "closes": closes.date().isoformat() if closes else None, "open": not closes or closes > today})
+    if not events:
+        raise fetch.FetchError("That college fest has no events listed on Unstop yet.")
+    # Open ones first, soonest to close at the top; then the ones that closed most recently.
+    still = sorted((e for e in events if e["open"]), key=lambda e: e["closes"] or "9999")
+    over = sorted((e for e in events if not e["open"]), key=lambda e: e["closes"], reverse=True)
+    raise WholeFest(squash(data["name"])[:150], (still + over)[:100])
 
 
 def read_unstop(event_id: str) -> tuple[Reading, Reading | None]:
@@ -348,7 +377,9 @@ def read_link(url: str, known: dict | None = None) -> tuple[Reading, Reading | N
     url = fetch.clean_url(url)
     if event_id := unstop_id(url):
         return read_unstop(event_id)
-    if re.match(r"https?://(www\.)?unstop\.com/(o|p)/", url):
+    if fest_id := unstop_id(url, fest=True):
+        read_fest(fest_id)
+    if re.match(r"https?://(www\.)?unstop\.com/(o|p|f)/", url):
         raise fetch.FetchError("That's a short Unstop link. Open it, then paste the full address from your browser.")
     page = fetch.read(url)
     if event_id := unstop_id(page.url):

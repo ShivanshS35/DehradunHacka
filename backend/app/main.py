@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from . import analysis, auth, fetch, mail, service
 from .config import settings
 from .db import Alert, Change, Event, Exam, RateLimit, Saved, SessionLocal, Snapshot, User, create_tables
+from .readers import WholeFest
 
 log = logging.getLogger("hackcheck")
 COOKIE = "hackcheck_session"
@@ -137,6 +138,8 @@ def check(body: CheckIn, request: Request, user=Depends(maybe_user), db: Session
     limit(db, f"check:{ip(request)}", 20, 600)
     try:
         return report(db, service.check(db, body.url, body.official_url), user)
+    except WholeFest as e:
+        return {"fest": {"title": e.title, "events": e.events}}
     except fetch.FetchError as e:
         raise HTTPException(422, str(e))
 

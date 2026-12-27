@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "./Icon";
-import { Logo, useCheck, useSession, useTitle } from "./shared";
+import { FestPicker, Logo, useCheck, useSession, useTitle } from "./shared";
 
 const steps: [IconName, string, string][] = [
   ["link", "Paste", "Add an event link"], ["doc", "Read", "We load the full page"], ["spark", "Extract", "We pick out key details"],
@@ -40,6 +40,7 @@ export function Landing() {
           <button className="btn" disabled={c.busy}>{c.busy ? "Checking…" : "Check link"}</button></form>
         {c.busy && <p className="busy" role="status">Reading the page and looking up the organiser. This can take up to 30 seconds.</p>}
         {c.error && <p className="error" role="alert">{c.error}</p>}
+        {c.fest && <FestPicker fest={c.fest} pick={c.pick} />}
       </div>
       <div className="try">Works best with Unstop and Devfolio links. <Link to="/sample">See a sample report</Link></div></div>
     </header>

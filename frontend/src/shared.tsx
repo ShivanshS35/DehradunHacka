@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { api, type Report, type User } from "./api";
+import { api, showDay, type Fest, type Report, type User } from "./api";
 import { Icon } from "./Icon";
 
 type Session = { user: User | null | undefined; refresh: () => Promise<void> };
@@ -25,16 +25,17 @@ export function useCheck(initial = "") {
   const [url, setUrl] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fest, setFest] = useState<Fest>();
   const running = useRef(false);
   const go = useNavigate();
   useEffect(() => setUrl(initial), [initial]);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function check(link: string) {
     if (running.current) return;
-    if (!url.trim()) return setError("Paste a link first.");
-    running.current = true; setBusy(true); setError("");
+    if (!link.trim()) return setError("Paste a link first.");
+    running.current = true; setBusy(true); setError(""); setFest(undefined);
     try {
-      const r = await api<Report>("/check", "POST", { url });
+      const r = await api<Report | { fest: Fest }>("/check", "POST", { url: link });
+      if ("fest" in r) return setFest(r.fest);
       go(`/report/${r.id}`);
     } catch (err) {
       setError((err as Error).message);
@@ -42,7 +43,17 @@ export function useCheck(initial = "") {
       running.current = false; setBusy(false);
     }
   }
-  return { url, setUrl, busy, error, submit };
+  const submit = (e: FormEvent) => { e.preventDefault(); check(url); };
+  const pick = (link: string) => { setUrl(link); check(link); };
+  return { url, setUrl, busy, error, submit, fest, pick };
+}
+
+/** A college fest holds many events, so ask which one to check. */
+export function FestPicker({ fest, pick }: { fest: Fest; pick: (link: string) => void }) {
+  const n = fest.events.length;
+  return <div className="fest" role="status"><h2>{fest.title} is a college fest</h2>
+    <p>{n === 1 ? "It has one event." : `It has ${n} events. Pick the one you want to check.`}{!fest.events.some(e => e.open) && " Registration has closed for all of them."}</p>
+    <ul>{fest.events.map(e => <li key={e.url}><button onClick={() => pick(e.url)}><b>{e.title}</b><span>{e.closes ? `${e.open ? "Closes" : "Closed"} ${showDay(e.closes)}` : "Closing date not stated"}</span></button></li>)}</ul></div>;
 }
 
 export function Shell({ children, link = "" }: { children: ReactNode; link?: string }) {
@@ -62,6 +73,7 @@ export function Shell({ children, link = "" }: { children: ReactNode; link?: str
       {user && <Link className="bell" to="/alerts" aria-label={`Alerts, ${user.unread} new`}><Icon name="bell" />{user.unread > 0 && <em>{user.unread}</em>}</Link>}
     </div></header>
     {c.error && <div className="wrap" style={{ paddingTop: 16, width: "100%" }}><p className="error" role="alert">{c.error}</p></div>}
+    {c.fest && <div className="wrap" style={{ paddingTop: 16, width: "100%" }}><FestPicker fest={c.fest} pick={c.pick} /></div>}
     {children}
   </div>;
 }
