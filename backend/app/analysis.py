@@ -119,7 +119,9 @@ def changed(old: dict, new: dict) -> list[dict]:
             continue
         # A deadline can move by hours on the same day.
         moved = name == "deadline" and "," in a["value"] and "," in b["value"] and a["value"] != b["value"]
-        if a["key"] != b["key"] or moved:
+        # "₹500" read later as "₹500 per person" is a closer reading, not a new fee.
+        closer = name == "fee" and " per " not in a["value"] and a["key"] == b["key"].replace("p", "")
+        if (a["key"] != b["key"] and not closer) or moved:
             out.append({"field": name, "label": LABELS[name], "old": a["value"], "new": b["value"]})
     return out
 

@@ -8,6 +8,7 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or "sqlite:///"
 os.environ["CRON_SECRET"] = "test-secret"
 os.environ["RECHECK_HOURS"] = "0"
 os.environ["SMTP_HOST"] = ""
+os.environ["GEMINI_API_KEY"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

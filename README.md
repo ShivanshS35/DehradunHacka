@@ -54,7 +54,7 @@ Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the same backend 
 | --- | --- |
 | `backend/app/fetch.py` | Opens links safely: public addresses only, size and time limits, follows robots.txt |
 | `backend/app/readers.py` | Turns a page into facts: Unstop, Devfolio, then general rules for other sites |
-| `backend/app/ai.py` | The slot for an AI model. Nothing is connected yet |
+| `backend/app/ai.py` | Optional: asks Gemini for details the rules missed, and keeps only answers the page's own words support |
 | `backend/app/analysis.py` | Mismatches, organiser history, questions, clashes, changes |
 | `backend/app/service.py` | Saves reports, records changes, creates alerts |
 | `backend/app/main.py` | The web API, accounts and limits |
@@ -66,6 +66,7 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 
 - **Database:** a local file by default. Set `DATABASE_URL` for PostgreSQL.
 - **Email alerts:** fill in the `SMTP_` settings and `MAIL_FROM`. Without them, alerts appear only inside the app and password reset is off.
+- **AI:** set `GEMINI_API_KEY` to have Gemini fill in details the rules miss on sites other than Unstop and Devfolio. Without it, nothing is sent to Google. Read [Google's terms](https://ai.google.dev/gemini-api/terms) first: they limit use to adults and set rules for the free plan. Email addresses and phone numbers are removed from the page text before it is sent, where they can be recognised.
 - **Re-checks:** saved events are re-read every `RECHECK_HOURS` while the backend runs. You can also run `python -m app.recheck` from a scheduler, with `RECHECK_HOURS=0`.
 
 ## Known limits
@@ -73,7 +74,7 @@ Copy `backend/.env.example` to `backend/.env`. Every setting is optional on your
 - Details are read by rules and can be wrong. Every one links to its source, so check before relying on it.
 - Sites that block automated reading, such as Devpost, can't be checked. HackCheck says so and does not try to get around it.
 - Organiser history covers Unstop only. Its public data does not say whether winners were announced.
-- On sites other than Unstop and Devfolio, details come from simple text rules, so more of them show as "Not found".
+- On sites other than Unstop and Devfolio, details come from simple text rules, and from Gemini if it is set up, so more of them show as "Not found".
 
 ## Put it online
 
@@ -111,9 +112,10 @@ To undo a release, open **Deployments** in Vercel and roll back to an earlier on
 
 What is different online:
 
-- Saved events are re-checked **once a day**, because Vercel's free plan allows no more than that. The run starts between 1:00 and 2:00 UTC and stops after about 4 minutes. Events it didn't reach go first the next day.
+- Saved events are re-checked **once a day**, because Vercel's free plan allows no more than that. The run starts between 1:00 and 2:00 UTC and stops after about 3 minutes. Events it didn't reach go first the next day.
 - Pages that only work with a full browser can't be read. Unstop and Devfolio don't need one.
 - Secure cookies, visitor addresses and the site address are set up automatically. For a custom domain, set `SITE_URL` and change the `og:image` address in `frontend/index.html`.
+- AI needs `GEMINI_API_KEY`, added as an environment variable in Vercel.
 - Email alerts need the `SMTP_` settings and `MAIL_FROM`, added as environment variables in Vercel.
 
 To use another host instead, set `DATABASE_URL`, `SITE_URL`, `SECURE_COOKIES=true` and `CRON_SECRET`. Set `TRUST_PROXY=true` only if that host overwrites the `X-Forwarded-For` header.

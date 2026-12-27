@@ -90,7 +90,7 @@ function View({ r, setReport, isSample }: { r: Report; setReport?: (r: Report) =
       <div className={"find" + (total ? "" : " ok")}><strong>{total}</strong><span>{total ? `${total === 1 ? "thing" : "things"} to sort out before you register` : "problems found in what we could check"}</span></div>
       <dl className="facts">{FACTS.map(([key, label]) => {
         const f = r.facts[key];
-        return <div key={key}><dt>{label}{flagged(key)}</dt><dd className={f ? "" : "none"}>{f?.value ?? "Not found"}</dd>{f && <External href={safe(f.url)}><span title={f.quote}>{f.where}</span></External>}</div>;
+        return <div key={key}><dt>{label}{flagged(key)}</dt><dd className={f ? "" : "none"}>{f?.value ?? "Not found"}</dd>{f && <External href={safe(f.url)}><span title={f.quote}>{f.where}</span></External>}{f?.by === "ai" && <small className="ai">Found by AI{f.quote !== f.value && `: “${f.quote}”`}</small>}</div>;
       })}</dl></div>
     <div className="grid">
       <section className="card"><h2><Icon name="diff" />Mismatch finder{r.mismatches.length > 0 && <span className="tag r">{count(r.mismatches.length, "mismatch", "mismatches")}</span>}</h2>

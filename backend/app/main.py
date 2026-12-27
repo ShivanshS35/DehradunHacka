@@ -109,6 +109,7 @@ def report(db: Session, event: Event, user: User | None) -> dict:
                                            .order_by(Change.id.desc()).limit(20))],
            "saved": False, "clashes": None}
     out.pop("links", None)
+    out.pop("seen", None)
     if user:
         out["saved"] = db.scalars(select(Saved.id).where(
             Saved.user_id == user.id, Saved.event_id == event.id)).first() is not None
@@ -384,7 +385,7 @@ def cron_recheck(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(401, "Not allowed.")
     db.execute(delete(RateLimit).where(RateLimit.resets_at < int(time.time())))
     db.commit()
-    done = service.recheck_saved(db, seconds=220)
+    done = service.recheck_saved(db, seconds=180)
     log.info("re-check: %s", done)
     return done
 

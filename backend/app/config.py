@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Set to true only behind a host that overwrites X-Forwarded-For, as Vercel does.
     trust_proxy: bool = False
     cron_secret: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     vercel: bool = False        # Vercel sets VERCEL=1
     vercel_host: str = Field("", validation_alias="VERCEL_PROJECT_PRODUCTION_URL")

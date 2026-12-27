@@ -1,4 +1,4 @@
-export type Fact = { value: string; key: string; url: string; where: string; quote: string };
+export type Fact = { value: string; key: string; url: string; where: string; quote: string; by?: string };
 export type Side = { where: string; value: string; url: string; quote: string };
 export type Clash = { kind: "exam" | "event" | "deadline"; round: string; with: string; event_id?: number; start: string; end: string };
 export type Report = {

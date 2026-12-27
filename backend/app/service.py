@@ -15,8 +15,8 @@ log = logging.getLogger("hackcheck")
 FRESH = timedelta(minutes=10)
 
 
-def build(url: str, official_url: str = "") -> dict:
-    main, inside = read_link(url)
+def build(url: str, official_url: str = "", known: dict | None = None) -> dict:
+    main, inside = read_link(url, known)
     if not main.facts:
         raise fetch.FetchError("We couldn't find event details on that page. Try the link to one specific event.")
     others, note = [inside] if inside else [], ""
@@ -79,11 +79,12 @@ def check(db: Session, url: str, official_url: str = "") -> Event:
     official_url = fetch.clean_url(official_url) if official_url.strip() else ""
     where = (Event.url == url, Event.official_url == official_url)
     event = db.scalars(select(Event).where(*where)).first()
+    last = None
     if event:
         last = event.snapshots[-1] if event.snapshots else None
         if last and now() - last.last_seen < FRESH:
             return event
-    data = build(url, official_url)
+    data = build(url, official_url, last.data if last else None)
     if not event:
         event = Event(url=url, official_url=official_url)
         db.add(event)
@@ -115,7 +116,7 @@ def recheck_saved(db: Session, seconds: float = float("inf")) -> dict:
         if analysis.is_over(event.snapshots[-1].data):
             continue
         try:
-            changes = store(db, event, build(event.url, event.official_url))
+            changes = store(db, event, build(event.url, event.official_url, event.snapshots[-1].data))
             done["checked"] += 1
             done["changed"] += bool(changes)
         except fetch.FetchError:

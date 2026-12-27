@@ -6,6 +6,8 @@ export function Privacy() {
     <h2>What we store</h2>
     <p>If you sign up: your email, a scrambled copy of your password that we can’t read back, your saved events, exams and alerts.</p>
     <p>If you check a link: the link and its report. Reports aren’t private. Anyone can open one, but nothing shows who checked it.</p>
+    <h2>AI</h2>
+    <p>Some event pages are hard to read automatically. For those, we may send the page’s public text to Google’s Gemini AI, with email addresses and phone numbers removed where we spot them. Google may keep that text and use it to improve its products. We never send your account, saved events, exams or alerts.</p>
     <h2>Cookies</h2>
     <p>One cookie keeps you signed in. There are no ads or tracking.</p>
     <h2>Limits on use</h2>

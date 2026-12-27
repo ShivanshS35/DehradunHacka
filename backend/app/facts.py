@@ -3,6 +3,8 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
+from dateutil import parser as dates
+
 LABELS = {
     "deadline": "Registration deadline",
     "team": "Team size",
@@ -16,6 +18,27 @@ LABELS = {
 # Changes to these are worth an alert.
 WATCHED = ("deadline", "team", "fee", "venue", "dates", "prize")
 
+DATE = (r"(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+\d{4}"
+        r"|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}"
+        r"|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})")
+AMOUNT = r"(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)(?:[^\S\n]*(lakhs?|crores?|cr\b|k\b|l\b))?"
+
+
+def parse_date(text: str | None) -> datetime | None:
+    if not text:
+        return None
+    try:
+        if re.match(r"\d{4}-", text):
+            return dates.parse(text)
+        return dates.parse(text.replace(" of ", " "), dayfirst=True)
+    except (ValueError, OverflowError, TypeError):
+        return None
+
+
+def amount(match: re.Match) -> float:
+    scale = {"l": 1e5, "c": 1e7, "k": 1e3}.get((match[2] or " ")[0].lower(), 1)
+    return float(match[1].replace(",", "") or 0) * scale
+
 
 @dataclass
 class Fact:
@@ -24,6 +47,7 @@ class Fact:
     url: str            # where it was found
     where: str          # e.g. "Unstop listing"
     quote: str = ""     # the words it was taken from
+    by: str = ""        # "ai" when a model found it
 
 
 @dataclass
@@ -44,6 +68,7 @@ class Reading:
     organiser_id: str = ""
     links: list[str] = field(default_factory=list)
     reader: str = "rules"
+    seen: str = ""      # fingerprint of the page text the AI model last read
 
     def dict(self) -> dict:
         return asdict(self)

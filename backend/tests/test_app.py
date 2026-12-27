@@ -1,9 +1,13 @@
+import copy
 import json
+from datetime import timedelta
+from json import dumps
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import analysis, fetch, main, service
+from app import ai, analysis, fetch, main, service
 from app.config import Settings
 from app.db import Event, SessionLocal
 from app.readers import text_facts
@@ -12,7 +16,7 @@ URL = "https://unstop.com/hackathons/codesprint-1234567"
 
 
 def check(client, **extra):
-    r = client.post("/api/check", json={"url": URL, **extra})
+    r = client.post("/api/check", json={"url": URL} | extra)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -320,3 +324,186 @@ def test_reading_plain_text(text, field, key):
 
 def test_plain_text_does_not_invent_facts():
     assert text_facts("In 2020-2024 we grew. Travel with us! Members love it.", "u", "w") == {}
+
+
+# ---------- AI ----------
+
+MESSY = """<title>HackVerse 2027</title><h1>HackVerse 2027</h1><p>Come build with us at the Main Auditorium, Dehradun!</p>
+<p>Get your forms in before the 5th of March, folks.</p><p>Bring one to four friends. Squads are 2 to 4 strong.</p>
+<p>If you get picked, each squad chips in Rs. 750/- for kits.</p><p>We meet on 20 and 21 March.</p>
+<p>Winners share 2 goodies and ₹1.5 lakh.</p><p>Any college student may join.</p><p>Hostel beds are on us.</p>
+<p>Ask Riya: riya@example.com or +91 98765 43210</p>"""
+SITE = "https://hackverse.example.com/"
+GOOD = {
+    "deadline": {"date": "2027-03-05", "quote": "Get your forms in before the 5th of March"},
+    "team": {"min": 2, "max": 4, "quote": "Squads are 2 to 4 strong"},
+    "fee": [{"amount": 750, "per": "team", "quote": "each squad chips in Rs. 750/- for kits"}],
+    "venue": {"mode": "in person", "place": "Main Auditorium, Dehradun", "quote": "Come build with us at the Main Auditorium, Dehradun!"},
+    "dates": {"start": "2027-03-20", "end": "2027-03-21", "quote": "We meet on 20 and 21 March."},
+    "prize": {"amount": 150000, "quote": "Winners share 2 goodies and ₹1.5 lakh."},
+    "eligibility": {"quote": "Any college student may join."},
+    "travel": {"quote": "Hostel beds are on us."},
+}
+
+
+@pytest.fixture
+def gemini(monkeypatch, web):
+    """A pretend Gemini: tests change gemini['said'] or gemini['status']."""
+    state = {"said": copy.deepcopy(GOOD), "status": 200, "done": "completed", "sent": []}
+
+    def post(url, json, headers, timeout):
+        state["sent"].append(json)
+        steps = [{"type": "thought", "signature": "x"},
+                 {"type": "model_output", "content": [{"type": "text", "text": dumps(state["said"])}]}]
+        return httpx.Response(state["status"], json={"status": state["done"], "steps": steps})
+
+    monkeypatch.setattr(ai.settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(ai, "_paused_until", 0.0)
+    monkeypatch.setattr(ai.httpx, "post", post)
+    monkeypatch.setattr(service, "FRESH", timedelta(0))
+    web["pages"][SITE] = MESSY
+    return state
+
+
+def test_ai_reads_a_messy_page(client, gemini):
+    d = check(client, url=SITE)
+    assert {k: (f["value"], f["key"]) for k, f in d["facts"].items()} == {
+        "deadline": ("5 Mar 2027", "2027-03-05"), "team": ("2–4", "2-4"), "fee": ("₹750 per team", "750"),
+        "venue": ("Main Auditorium, Dehradun", "main auditorium, dehradun"),
+        "dates": ("20–21 Mar 2027", "2027-03-20/2027-03-21"), "prize": ("₹1,50,000", "150000"),
+        "eligibility": ("Any college student may join.", "any college student may join."),
+        "travel": ("Hostel beds are on us.", "hostel beds are on us.")}
+    assert all(f["by"] == "ai" and f["quote"] and f["url"] == SITE for f in d["facts"].values())
+    assert "seen" not in d and d["rounds"][0]["start"] == "2027-03-20"
+
+
+def test_ai_is_sent_no_contact_details_or_link(client, gemini):
+    check(client, url=SITE)
+    sent = dumps(gemini["sent"][0])
+    assert "riya@" not in sent and "43210" not in sent and SITE not in sent and "test-key" not in sent
+    assert gemini["sent"][0]["store"] is False
+
+
+@pytest.mark.parametrize("field,answer", [
+    ("deadline", {"date": "2027-03-09", "quote": "Get your forms in before the 5th of March"}),         # wrong day
+    ("deadline", {"date": "2027-04-05", "quote": "Get your forms in before the 5th of March"}),         # wrong month
+    ("deadline", {"date": "2028-03-05", "quote": "Get your forms in before the 5th of March"}),         # year not on the page
+    ("deadline", {"date": "2027-03-08", "quote": "Registration closes on 8 March 2027"}),               # invented quote
+    ("deadline", {"date": "soon", "quote": "Get your forms in before the 5th of March"}),
+    ("dates", {"start": "2027-03-21", "end": "2027-03-20", "quote": "We meet on 20 and 21 March."}),
+    ("team", {"min": 1, "max": 6, "quote": "Squads are 2 to 4 strong"}),
+    ("fee", [{"amount": 75, "per": "team", "quote": "each squad chips in Rs. 750/- for kits"}]),
+    ("fee", [{"amount": 500, "per": "team", "quote": "Entry fee is Rs. 500"}]),
+    ("fee", "free"),
+    ("prize", {"amount": 200000, "quote": "Winners share 2 goodies and ₹1.5 lakh."}),
+    ("venue", {"mode": "in person", "place": "IIT Bombay", "quote": "Come build with us at the Main Auditorium, Dehradun!"}),
+    ("venue", {"mode": "online", "quote": "Come build with us at the Main Auditorium, Dehradun!"}),
+    ("travel", {"quote": "All travel is fully reimbursed."}),
+    ("eligibility", None),
+])
+def test_ai_answers_the_page_does_not_support_are_dropped(client, gemini, field, answer):
+    gemini["said"][field] = answer
+    facts = check(client, url=SITE)["facts"]
+    assert field not in facts and len(facts) == 7
+
+
+def test_ai_free_needs_words_about_joining(client, gemini, web):
+    web["pages"][SITE] = MESSY.replace("If you get picked, each squad chips in Rs. 750/- for kits.",
+                                       "Free pizza all night. You pay nothing, joining is free.")
+    del gemini["said"]["fee"]
+    gemini["said"]["free"] = {"quote": "Free pizza all night."}
+    assert "fee" not in check(client, url=SITE)["facts"]
+    gemini["said"]["free"] = {"quote": "You pay nothing, joining is free."}
+    web["pages"][SITE] += "<p>New line</p>"
+    assert check(client, url=SITE)["facts"]["fee"]["value"] == "Free"
+
+
+def test_rules_win_over_ai(client, gemini, web):
+    web["pages"][SITE] = MESSY + "<p>Registration deadline: 7 March 2027</p>"
+    assert check(client, url=SITE)["facts"]["deadline"]["value"] == "7 Mar 2027"
+    assert "deadline" not in gemini["sent"][0]["response_format"]["schema"]["properties"]
+
+
+@pytest.mark.parametrize("status,done,calls", [(500, "completed", 2), (429, "completed", 1), (403, "completed", 1), (200, "incomplete", 2)])
+def test_ai_failure_leaves_the_rules_working(client, gemini, web, status, done, calls):
+    gemini["status"], gemini["done"] = status, done
+    web["pages"][SITE] = MESSY + "<p>Registration deadline: 7 March 2027</p>"
+    for _ in range(2):
+        d = check(client, url=SITE)
+        assert d["facts"]["deadline"]["value"] == "7 Mar 2027" and "prize" not in d["facts"]
+    assert len(gemini["sent"]) == calls       # after a refusal, Gemini is left alone for a while
+
+
+def test_ai_not_asked_without_a_key(client, gemini, monkeypatch):
+    monkeypatch.setattr(ai.settings, "gemini_api_key", "")
+    client.post("/api/check", json={"url": SITE})
+    assert gemini["sent"] == []
+
+
+def test_unchanged_page_is_not_sent_again_or_reported_as_changed(signed_in, gemini):
+    event = check(signed_in, url=SITE)["id"]
+    signed_in.put(f"/api/saved/{event}")
+    gemini["said"]["venue"] = {"mode": "in person", "place": "Dehradun", "quote": "Main Auditorium, Dehradun!"}
+    assert recheck()["changed"] == 0 and len(gemini["sent"]) == 1
+
+
+def test_ai_wording_is_not_a_change_but_a_new_date_is(signed_in, gemini, web):
+    event = check(signed_in, url=SITE)["id"]
+    signed_in.put(f"/api/saved/{event}")
+    web["pages"][SITE] = MESSY.replace("5th of March", "9th of March")
+    gemini["said"]["venue"] = {"mode": "in person", "place": "Dehradun", "quote": "Main Auditorium, Dehradun!"}
+    gemini["said"]["deadline"] = {"date": "2027-03-09", "quote": "before the 9th of March"}
+    assert recheck()["changed"] == 1
+    changes = signed_in.get(f"/api/events/{event}").json()["changes"]
+    assert [(c["field"], c["old"], c["new"]) for c in changes] == [("deadline", "5 Mar 2027", "9 Mar 2027")]
+
+
+def test_ai_outage_on_recheck_is_not_a_change(signed_in, gemini, web):
+    event = check(signed_in, url=SITE)["id"]
+    signed_in.put(f"/api/saved/{event}")
+    web["pages"][SITE] = MESSY + "<p>Follow us!</p>"
+    gemini["status"] = 500
+    assert recheck()["changed"] == 0
+    assert signed_in.get(f"/api/events/{event}").json()["facts"]["prize"]["value"] == "₹1,50,000"
+
+
+@pytest.mark.parametrize("text,field,value", [      # wording taken from real event sites
+    ("Schedule\nVenue\nUpdates\nFAQ\n03 · Venue\nCity Indoor Stadium, Chennai", "venue", "City Indoor Stadium, Chennai"),
+    ("Schedule\nVenue\nUpdates", "venue", None),
+    ("Will accommodation be provided?\nYes, accommodation will be provided on campus.", "travel", "Yes, accommodation will be provided on campus"),
+    ("Will food and accommodation be provided?", "travel", None),
+    ("₹30,000 Prize Pool\n₹199 / Participant", "prize", "₹30,000"),
+    ("Entry fee ₹500\nPrizes\nCertificates for all", "prize", None),
+    ("₹14 lakh combined prize value", "prize", "₹14,00,000"),
+    ("Prizes worth ₹10,000 for third place\nTotal prizes & perks worth\n₹5L+", "prize", "₹5,00,000"),
+    ("Online round · ₹400 / team\nOffline finale · ₹400 / person", "fee", "₹400 per team or ₹400 per person"),
+    ("The ₹500 final-round fee includes food.\nFinalists pay ₹500 per person.", "fee", "₹500 per person"),
+    ("The ₹500 final-round fee includes food.\nFinalists pay: ₹500 per person, which includes food.", "fee", "₹500 per person"),
+    ("Shortlisted teams pay ₹200 + GST per participant", "fee", "₹200 per participant"),
+    ("Accommodation is ₹350 per person per night", "fee", None),
+    ("Accommodation is optional: ₹350 per person for one night", "fee", None),
+    ("Vouchers worth ₹550 per member", "fee", None),
+    ("Hackathon begins\nFebruary 18, 2027\nSee you on February 18–19, 2027", "dates", "18–19 Feb 2027"),
+    ("Pre-registration closed on Dec 15, 2026", "deadline", None),
+])
+def test_wording_from_real_sites(text, field, value):
+    fact = text_facts(text, "u", "w", own_site=True).get(field)
+    assert (fact.value if fact else None) == value
+
+
+def test_long_ai_quotes_end_on_a_word(client, gemini, web):
+    rule = "Any student enrolled at a recognised college anywhere in the country may join, " + "including those from other departments " * 2 + "too."
+    web["pages"][SITE] = MESSY.replace("Any college student may join.", rule)
+    gemini["said"]["eligibility"] = {"quote": rule}
+    value = check(client, url=SITE)["facts"]["eligibility"]["value"]
+    assert len(value) <= 140 and value.endswith("…") and rule.startswith(value[:-1]) and rule[len(value) - 1] == " "
+
+
+@pytest.mark.parametrize("old,new,alerts", [
+    (("₹500", "500"), ("₹500 per person", "500p"), 0),
+    (("₹500 per team", "500"), ("₹500 per person", "500p"), 1),
+    (("₹500", "500"), ("₹600 per person", "600p"), 1),
+])
+def test_closer_reading_of_a_fee_is_not_a_change(old, new, alerts):
+    a, b = ({"facts": {"fee": {"value": v, "key": k}}} for v, k in (old, new))
+    assert len(analysis.changed(a, b)) == alerts
