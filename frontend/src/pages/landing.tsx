@@ -1,6 +1,7 @@
 import { BellRing, FileText, GitCompareArrows, Link2, ListChecks, ScanSearch, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { AccountMenu } from "@/components/account-menu";
 import { FestPicker } from "@/components/fest-picker";
 import { HeroStage } from "@/components/landing/hero-stage";
 import { LinkField, Working } from "@/components/link-field";
@@ -12,7 +13,6 @@ import { Evidence } from "@/components/report/report-view";
 import { SummaryBanner } from "@/components/report/summary-banner";
 import { Button } from "@/components/ui/button";
 import { useCheck, useSeen, useTitle } from "@/lib/hooks";
-import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { sample } from "../sample";
 
@@ -43,7 +43,6 @@ const Head = ({ title, children }: { title: string; children?: ReactNode }) =>
 export function Landing() {
   useTitle();
   const c = useCheck();
-  const { user } = useSession();
   const hero = useRef<HTMLDivElement>(null);
   const ask = useRef<HTMLDivElement>(null);
   const [dock, setDock] = useState(false);
@@ -75,7 +74,7 @@ export function Landing() {
         <Logo />
         <nav aria-label="Main" className="flex flex-1 items-center gap-1">
           <a className={cn(nav, "max-md:hidden")} href="#answers">What you get</a><a className={cn(nav, "max-md:hidden")} href="#how">How it works</a><Link className={cn(nav, "max-md:hidden")} to="/sample">Sample report</Link>
-          <Button asChild variant="outline" className="ml-auto border-border-strong"><Link to={user ? "/saved" : "/signin"}>{user ? "Saved events" : "Sign in"}</Link></Button>
+          <div className="ml-auto"><AccountMenu /></div>
         </nav>
       </header>
       <section className="wrap text-center">

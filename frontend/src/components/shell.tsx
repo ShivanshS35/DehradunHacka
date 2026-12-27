@@ -4,6 +4,7 @@ import { Link, NavLink } from "react-router-dom";
 import { useCheck } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { AccountMenu } from "./account-menu";
 import { FestPicker } from "./fest-picker";
 import { LinkField, Working } from "./link-field";
 import { Logo } from "./logo";
@@ -22,11 +23,12 @@ export function Shell({ children, link = "", official = "" }: { children: ReactN
         <Logo compact={!!user} />
         <LinkField id="link" check={c} className="order-last w-full md:order-none md:mx-2 md:max-w-xl md:flex-1" />
         <nav aria-label="Main" className="ml-auto flex items-center">
-          {user ? <><Tab to="/saved">Saved</Tab><Tab to="/exams">Exams</Tab><Tab to="/account">Account</Tab></> : user === null && <Tab to="/signin">Sign in</Tab>}
+          {user && <><Tab to="/saved">Saved</Tab><Tab to="/exams">Exams</Tab></>}
           {user && <Link to="/alerts" aria-label={`Alerts, ${user.unread} new`} className="t-press relative ml-1 grid size-11 place-items-center rounded-control text-soft hover:bg-raised hover:text-foreground">
             <Bell className="size-5" aria-hidden />
             {user.unread > 0 && <span className="t-pop data absolute top-1 right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-mismatch px-1 text-[0.6875rem] leading-none font-semibold text-background">{user.unread > 99 ? "99+" : user.unread}</span>}
           </Link>}
+          <div className="ml-1"><AccountMenu /></div>
         </nav>
       </div>
     </header>
