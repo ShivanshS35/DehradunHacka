@@ -22,7 +22,7 @@ export function Calendar({ marks, start, end, pick, month, setMonth }: {
   const shown = open.startsWith(month) ? on(open) : [];
   const nav = "t-press grid h-11 min-w-11 place-items-center rounded-control border border-border-strong bg-card text-foreground hover:bg-raised";
   const cell = "min-h-14 border-t border-r nth-[7n]:border-r-0 sm:min-h-22";
-  return <section aria-label="Exam calendar" className="overflow-hidden rounded-card border bg-card">
+  return <section aria-label="Exam calendar" className="neu overflow-hidden rounded-card border bg-card">
     <div className="on-navy flex items-center gap-2 border-b-4 border-b-amber bg-navy p-3 sm:px-4.5 sm:py-4">
       <button type="button" className={nav} onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft className="size-5" aria-hidden /></button>
       <h2 aria-live="polite" className="font-display text-xl font-bold max-sm:flex-1 max-sm:text-center sm:min-w-48 sm:text-center sm:text-2xl">{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</h2>

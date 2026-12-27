@@ -1,17 +1,25 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useCheck } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
+import { Dock } from "./dock";
 import { FestPicker } from "./fest-picker";
-import { LinkField, Working } from "./link-field";
-import { Problem } from "./notice";
-import { SiteHeader } from "./site-header";
+import { SiteHeader, useArrival } from "./site-header";
 
-/** Every page but the first: the shared bar with its link field, then the page. */
-export function Shell({ children, link = "", official = "" }: { children: ReactNode; link?: string; official?: string }) {
+type Props = { children: ReactNode; link?: string; official?: string; bare?: boolean };
+
+/** Every page but the first: the shared bar on top, the page, and the floating link bar.
+ *  Pages that are a form are `bare`: the link bar would sit on top of what you're typing. */
+export function Shell({ children, link = "", official = "", bare }: Props) {
   const c = useCheck(link, official);
+  const arrive = useArrival();
+  const fest = useRef<HTMLDivElement>(null);
+  // The list of a fest's events is at the top of the page, so go to it.
+  useEffect(() => { if (c.fest) fest.current?.scrollIntoView({ block: "center" }); }, [c.fest]);
   return <div className="flex min-h-dvh flex-col">
-    <SiteHeader field={<LinkField id="link" check={c} />} />
-    {(c.busy || c.error || c.fest) && <div className="wrap pt-4">{c.busy && <Working />}<Problem text={c.error} />{c.fest && <FestPicker fest={c.fest} pick={c.pick} />}</div>}
-    <main className="wrap flex-1 pt-8 pb-20 sm:pt-12">{children}</main>
+    <SiteHeader />
+    {c.fest && <div ref={fest} className="wrap pt-6"><FestPicker fest={c.fest} pick={c.pick} /></div>}
+    <main className={cn("wrap flex-1 pt-8 sm:pt-12", bare ? "pb-20" : "pb-36")}>{children}</main>
+    {!bare && <Dock check={c} arrive={arrive} />}
   </div>;
 }
 

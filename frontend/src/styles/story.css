@@ -1,0 +1,51 @@
+/* The 3D start page: a tall track to scroll through, and a stage that stays put while you do. */
+.story-track { position: relative; height: 470svh; background: #0f182b; }
+.story-stage { position: sticky; top: 0; height: 100svh; min-height: 20rem; overflow: hidden; background: linear-gradient(#0e1729, #17233d 55%, #0d1526); }
+.story-host { position: absolute; inset: 0; opacity: 0; transition: opacity 500ms ease; }
+.story-host.is-ready { opacity: 1; }
+.story-canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.story-canvas[data-drag] { cursor: grabbing !important; }
+/* A flat sun holds the place until the real one is drawn. */
+.story-sun { position: absolute; left: 70%; top: 51%; width: min(54vh, 40vw); aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: linear-gradient(#ffc266, #e8973a 50%, #b45f18); transition: opacity 500ms ease; }
+.story-sun.is-gone { opacity: 0; }
+
+.story-part { position: absolute; z-index: 2; left: max(clamp(1rem, 4vw, 2rem), calc(50vw - 36.75rem), env(safe-area-inset-left)); top: 51%; width: min(29.5rem, 36vw); translate: 0 -50%; pointer-events: none; }
+.story-part > * { pointer-events: auto; }
+.story-part .max-h-80 { max-height: 13rem; }
+
+.story-tabs { position: absolute; z-index: 3; left: 50%; bottom: 1.375rem; translate: -50% 0; display: flex; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid var(--border-strong); background: rgb(27 40 67 / 0.88); }
+.story-tabs button { height: 44px; padding: 0 1.125rem; border-radius: 99px; color: var(--soft); font-weight: 600; font-size: 0.9375rem; white-space: nowrap; transition: background-color 250ms ease, color 250ms ease; }
+.story-tabs button:hover { color: #fff; }
+.story-tabs button[aria-current] { background: var(--amber); color: var(--navy); }
+
+/* Short windows: the words shrink before they meet the buttons. */
+.story-part h1 { font-size: clamp(2rem, min(4.7vw, 9.5svh), 4.375rem); line-height: 1.02; }
+@media (height < 640px) and (aspect-ratio >= 1) { .story-part { top: 47%; } .story-tabs { bottom: 0.625rem; } .story-tabs button { height: 36px; } }
+
+@media (width <= 820px) and (aspect-ratio < 1) {
+  .story-track { height: 380svh; }
+  .story-part { left: 1.25rem; right: 1.25rem; top: calc(4.5rem + env(safe-area-inset-top)); width: auto; translate: none; text-align: center; }
+  .story-sun { left: 50%; top: 71%; width: min(72vw, 36svh); }
+  .story-part h1 { font-size: clamp(1.75rem, min(9vw, 5.6svh), 2.875rem); }
+  .story-tabs { bottom: max(0.875rem, env(safe-area-inset-bottom)); }
+  .story-tabs button { padding: 0 0.75rem; font-size: 0.875rem; }
+}
+@media (width <= 820px) and (aspect-ratio < 1) and (height < 700px) {
+  .story-part { top: 4.25rem; }
+  .story-part p { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.4; }
+  .story-part .hero-ask { margin-top: 0.875rem; }
+  .story-tabs button { height: 38px; }
+}
+@media (width <= 820px) and (aspect-ratio < 1) and (height < 620px) { .story-tip { display: none; } }
+.story-find { margin-top: 1rem; border-left: 3px solid var(--amber); padding-left: 0.875rem; }
+.story-find.is-clash { border-color: var(--critical); }
+@media (width <= 820px) and (aspect-ratio < 1) { .story-find { border-left: 0; padding-left: 0; } }
+/* A phone on its side: little height, so only what matters stays. */
+@media (height < 460px) and (aspect-ratio >= 1) {
+  .story-part { top: 52%; width: min(29.5rem, 42vw); }
+  .story-part h1, .story-part h2 { font-size: clamp(1.5rem, 8.4svh, 2.25rem); }
+  .story-part p { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.35; }
+  .story-part .hero-ask { margin-top: 0.75rem; }
+  .story-part .story-lead, .story-tip { display: none; }
+  .story-tabs button { height: 34px; }
+}

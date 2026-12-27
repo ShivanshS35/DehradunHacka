@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input data-slot="input" className={cn("h-11 w-full min-w-0 rounded-control border border-input bg-background px-3.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-1 focus-visible:outline-offset-0 disabled:opacity-60 aria-invalid:border-critical", className)} {...props} />;
+  return <input data-slot="input" className={cn("h-11 neu-in w-full min-w-0 rounded-control border border-input bg-background px-3.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-1 focus-visible:outline-offset-0 disabled:opacity-60 aria-invalid:border-critical", className)} {...props} />;
 }
 
 /** A label above its control, with room for a hint. */

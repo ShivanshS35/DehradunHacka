@@ -1,0 +1,23 @@
+/* Phone manners: room for notches and the home bar, targets a thumb can hit, and nothing that lingers after a tap. */
+html { -webkit-tap-highlight-color: transparent; }
+@utility safe-bottom { bottom: calc(max(1.25rem, env(safe-area-inset-bottom) + 0.5rem) + var(--kb, 0px)); }
+
+@media (pointer: coarse) {
+  /* Inline padding only grows the area that answers a tap. The text doesn't move. */
+  .link-line { padding-block: 10px; }
+}
+
+/* The menu drops from the top bar it belongs to. */
+.phone-menu { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; }
+.phone-menu::backdrop { background: rgb(6 11 22 / 0.6); }
+.phone-menu-sheet { padding: calc(0.5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 1rem max(0.75rem, env(safe-area-inset-left)); background: var(--navy); border-bottom: 1px solid var(--border-strong); border-radius: 0 0 26px 26px; box-shadow: 0 24px 60px rgb(5 10 22 / 0.6); max-height: 100dvh; overflow-y: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .phone-menu[open] .phone-menu-sheet { animation: menu-drop 280ms var(--ease-smooth-out); }
+  .phone-menu[open]::backdrop { animation: menu-dim 200ms ease; }
+}
+@keyframes menu-drop { from { transform: translateY(-1.5rem); opacity: 0; } }
+@keyframes menu-dim { from { opacity: 0; } }
+
+/* A finger covers what it touches, so the check shows above it. */
+.tap-check { position: fixed; z-index: 9999; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; display: grid; place-items: center; border-radius: 50%; color: #fff; pointer-events: none; opacity: 0; box-shadow: 0 0 0 2px #fff, 0 8px 20px rgb(16 26 46 / 0.35); }
+.tap-check svg { width: 58%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

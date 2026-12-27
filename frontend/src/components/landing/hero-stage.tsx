@@ -6,7 +6,7 @@ const TAG = { amber: "bg-[#fff1d6] text-[#9a4e0b]", red: "bg-[#fbeae6] text-[#b2
 
 function Chip({ at, name, tag, tone, children }: { at: string; name: string; tag: string; tone: keyof typeof TAG; children: ReactNode }) {
   const glass = useLiquid<HTMLDivElement>({ edge: 26, bend: 70 });
-  return <div ref={glass} className={cn("glass hero-chip", at)}>
+  return <div ref={glass} data-cursor={tag === "Clash" ? "clash" : tone === "green" ? "match" : "mismatch"} className={cn("glass hero-chip", at)}>
     <p className="mb-1.5 flex items-center justify-between text-sm font-semibold text-soft">{name}<span className={cn("tag", TAG[tone])}>{tag}</span></p>
     <p className="chip-value font-display text-xl leading-tight font-semibold">{children}</p></div>;
 }

@@ -33,15 +33,15 @@ export const Row = ({ children, className }: { children: ReactNode; className?: 
 const rowLink = "rounded-md text-lg leading-snug font-semibold wrap-anywhere link-line decoration-transparent";
 /** A small page with one thing to do. */
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) =>
-  <div className="mx-auto grid max-w-md gap-5 rounded-card border bg-card p-6 sm:mt-6 sm:p-8"><h1 className="display text-4xl">{title}</h1>{children}</div>;
+  <div className="mx-auto grid max-w-md gap-5 neu rounded-card border bg-card p-6 sm:mt-6 sm:p-8"><h1 className="display text-4xl">{title}</h1>{children}</div>;
 
 /** Pages that need an account. */
-export function Private({ children }: { children: (user: User) => ReactNode }) {
+export function Private({ children, bare }: { children: (user: User) => ReactNode; bare?: boolean }) {
   const { user } = useSession();
   const at = useLocation();
-  if (user === undefined) return <Shell><Loading /></Shell>;
+  if (user === undefined) return <Shell bare={bare}><Loading /></Shell>;
   if (!user) return <Navigate to="/signin" state={{ from: at.pathname }} replace />;
-  return <Shell>{children(user)}</Shell>;
+  return <Shell bare={bare}>{children(user)}</Shell>;
 }
 
 export function SignIn() {
@@ -60,7 +60,7 @@ export function SignIn() {
   const change = (to: typeof mode) => { setMode(to); setSent(false); f.clear(); };
   if (user) return <Navigate to={from} replace />;
   const text = { login: ["Sign in", "Sign in"], signup: ["Create your account", "Create account"], forgot: ["Reset your password", "Email me a link"] }[mode];
-  return <Shell><Panel title={text[0]}>
+  return <Shell bare><Panel title={text[0]}>
     {mode !== "forgot" && <p className="-mt-2 text-soft">Save events, add your exams, and get alerts when details change.</p>}
     <Problem text={f.error} />
     {sent ? <Notice>If that email has an account, a reset link is on its way.</Notice> :
@@ -154,7 +154,7 @@ export function VerifyPage() {
   const [token] = useState(() => location.hash.slice(1));
   const { refresh } = useSession();
   const f = useForm(async () => { await api("/verify", "POST", { token }); setState("done"); await refresh(); });
-  return <Shell><Panel title="Confirm your email"><Problem text={f.error} />
+  return <Shell bare><Panel title="Confirm your email"><Problem text={f.error} />
     {state ? <Notice>Done. You’ll get alerts by email.</Notice> : <Button onClick={() => f.submit()} disabled={f.busy}>Confirm email</Button>}</Panel></Shell>;
 }
 
@@ -165,7 +165,7 @@ export function ResetPage() {
   const { refresh } = useSession();
   const go = useNavigate();
   const f = useForm(async () => { await api("/reset", "POST", { token, password }); await refresh(); go("/saved"); });
-  return <Shell><Panel title="Choose a new password"><Problem text={f.error} /><form onSubmit={f.submit} className="grid gap-4">
+  return <Shell bare><Panel title="Choose a new password"><Problem text={f.error} /><form onSubmit={f.submit} className="grid gap-4">
     <Field label="New password" hint="At least 8 characters"><Input id="new-password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></Field>
     <Button disabled={f.busy}>Save password</Button></form></Panel></Shell>;
 }

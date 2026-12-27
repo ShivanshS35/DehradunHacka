@@ -7,7 +7,7 @@ export const Problem = ({ text, className }: { text: string; className?: string 
   : null;
 
 export const Notice = ({ children, className }: { children: ReactNode; className?: string }) =>
-  <p role="status" className={cn("rounded-control border border-border-strong bg-raised px-3.5 py-2.5 text-[0.9375rem] text-soft", className)}>{children}</p>;
+  <p role="status" className={cn("neu-in rounded-control border border-border bg-raised px-3.5 py-2.5 text-[0.9375rem] text-soft", className)}>{children}</p>;
 
 export const Empty = ({ title, children }: { title: string; children: ReactNode }) =>
   <div className="rounded-card border border-dashed border-border-strong px-6 py-12 text-center"><h2 className="display text-2xl">{title}</h2><p className="mx-auto mt-2 max-w-[46ch] text-soft">{children}</p></div>;

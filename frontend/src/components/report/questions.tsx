@@ -22,7 +22,7 @@ export function Questions({ r }: { r: Report }) {
   return <Card id="questions" aria-label="Questions to ask" className="t-enter">
     <CardHeader><CardTitle><MessageCircleQuestion aria-hidden />Questions to ask</CardTitle></CardHeader>
     {r.questions.message ? <>
-      <p ref={message} className="rounded-control border bg-background p-4 text-[0.9375rem] whitespace-pre-line text-soft wrap-anywhere">{r.questions.message}</p>
+      <p ref={message} className="neu-in rounded-control border bg-background p-4 text-[0.9375rem] whitespace-pre-line text-soft wrap-anywhere">{r.questions.message}</p>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4"><p className="text-sm text-muted-foreground">Written from what’s missing or unclear</p>
         <Button onClick={copy} className="min-w-42"><span className="t-swap grid" aria-hidden><Copy data-on={copied !== "Copied"} /><Check data-on={copied === "Copied"} /></span><span aria-live="polite">{copied || "Copy message"}</span></Button></div>
     </> : <p className="text-[0.9375rem] text-soft">We found every detail we look for, so there’s nothing to ask.</p>}

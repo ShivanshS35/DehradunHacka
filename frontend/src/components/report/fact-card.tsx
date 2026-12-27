@@ -42,7 +42,7 @@ export function FactCard({ r, field, label, icon: Icon, i = 0, className, small 
   if (agrees) badges.push(<Badge key="v" tone="verified"><CircleCheck aria-hidden />No mismatch</Badge>);
 
   const long = (f?.value.length ?? 0) > (mono ? 22 : 34);
-  return <Card id={`answer-${field}`} aria-label={label} style={{ "--i": i } as CSSProperties}
+  return <Card data-cursor={wrong.length ? undefined : clash || closed ? "clash" : agrees ? "match" : undefined} id={`answer-${field}`} aria-label={label} style={{ "--i": i } as CSSProperties}
     className={cn("t-enter t-card", !wrong.length ? "hover:border-border-strong" : costs ? "border-critical-line hover:border-critical" : "border-mismatch-line hover:border-mismatch", small && "p-5 sm:p-5", className)}>
     <CardHeader><CardTitle><Icon aria-hidden />{label}</CardTitle>
       {badges.length > 0 && <div className="t-pop flex flex-wrap gap-1.5">{badges}</div>}</CardHeader>
@@ -52,8 +52,8 @@ export function FactCard({ r, field, label, icon: Icon, i = 0, className, small 
         {m.early && <p className="text-sm text-soft">You can register after this round has closed. Ask if you could still take part.</p>}
         {!m.early && <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"><External href={m.a.url}>{m.a.where}</External><External href={m.b.url}>{m.b.where}</External></p>}
       </div>)}</div>
-      : f ? <p className={cn("wrap-anywhere text-foreground", "font-display font-bold", mono && "data", small ? (long ? "text-base leading-snug" : "text-xl leading-tight") : long ? "text-lg leading-snug" : "text-[1.75rem] leading-tight")}>{f.value}</p>
-        : <p className={cn("text-muted-foreground", small ? "text-xl" : "text-[1.75rem] leading-tight")}>Not found</p>}
+      : f ? <p className={cn("wrap-anywhere text-foreground", "font-display font-bold", mono && "data", small ? (long ? "text-base leading-snug" : "text-xl leading-tight") : long ? "text-lg leading-snug" : "text-[1.375rem] leading-tight md:text-[1.75rem]")}>{f.value}</p>
+        : <p className={cn("text-muted-foreground", small ? "text-xl" : "text-[1.375rem] leading-tight md:text-[1.75rem]")}>Not found</p>}
     {left && <p className="mt-1.5 text-soft"><span className="data">{left}</span></p>}
     {change && <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[0.9375rem] text-soft">
       <span className="text-muted-foreground"><time className="data" dateTime={change.at}>{showShort(change.at)}</time>:</span>

@@ -9,9 +9,9 @@
   --navy-raised: #1b2843;
   --amber: #f0a844;
 
-  /* Surfaces: white cards on cream */
+  /* Surfaces: cards are the page itself, raised a little (see neu.css) */
   --background: #f6f3ec;
-  --card: #ffffff;
+  --card: #f9f7f1;
   --raised: #f1ecdf;
 
   /* Type */

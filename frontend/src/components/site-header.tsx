@@ -1,9 +1,10 @@
 import { ArrowLeft, Bell } from "lucide-react";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
+import { PhoneMenu } from "./phone-menu";
 import { Button } from "./ui/button";
 
 const ITEM = "nav-item flex h-11 items-center px-2 text-[0.9375rem] font-medium whitespace-nowrap text-soft hover:text-foreground aria-[current=page]:text-foreground sm:px-3";
@@ -13,31 +14,34 @@ const Tab = ({ to, children }: { to: string; children: string }) => <NavLink to=
 export const backTo = (to: string, label: string) => ({ back: { to, label } });
 const HOME = backTo("/", "Back to home");
 
-// The link field slides in when you arrive from the start page, which has its own. Between other pages it stays put.
 let cameFromStart = false;
+/** True on the first page after the start page, so its link bar can rise into place. Between other pages it stays put. */
+export function useArrival() {
+  const [arrive] = useState(cameFromStart);
+  return arrive;
+}
 
-/** The same bar on every page: the same links in the same places. Pages other than the start also get the link field. */
-export function SiteHeader({ field }: { field?: ReactNode }) {
+/** The same bar on every page: the same links in the same places. */
+export function SiteHeader() {
   const { user } = useSession();
   const onStart = useLocation().pathname === "/";
-  const [arrive] = useState(cameFromStart);
   useEffect(() => { cameFromStart = onStart; }, [onStart]);
-  return <header className={cn("on-navy", !onStart && "sticky top-0 z-20 bg-navy")}>
-    <div className={cn("wrap flex min-h-18 items-center gap-x-4 gap-y-2 lg:gap-x-6", field && "flex-wrap py-2.5", field && (user ? "xl:flex-nowrap xl:py-0" : "lg:flex-nowrap lg:py-0"))}>
-      <Logo compact={!!user} />
-      <nav aria-label="Main" className={cn("flex flex-1 items-center", user ? "xl:contents" : "lg:contents")}>
-        <div className={cn("flex items-center max-md:hidden", user && "max-lg:hidden")}>
+  return <header className={cn("on-navy pt-[env(safe-area-inset-top)]", !onStart && "sticky top-0 z-20 bg-navy")}>
+    <div className="wrap flex h-15 items-center md:h-18 gap-x-4 lg:gap-x-6">
+      <Logo />
+      <nav aria-label="Main" className="flex flex-1 items-center">
+        <div className={cn("flex items-center max-md:hidden", user && "max-[53rem]:hidden")}>
           <Link className={ITEM} to="/#answers">What you get</Link><Link className={ITEM} to="/#how">How it works</Link>
           <NavLink className={ITEM} to="/sample" state={onStart ? HOME : undefined}>Sample report</NavLink></div>
-        <div className="ml-auto flex items-center order-last">
-          {user ? <><Tab to="/saved">Saved</Tab><Tab to="/exams">Exams</Tab><Tab to="/account">Account</Tab>
+        <div className="ml-auto flex items-center">
+          {user ? <><div className="flex max-[53rem]:hidden"><Tab to="/saved">Saved</Tab><Tab to="/exams">Exams</Tab><Tab to="/account">Account</Tab></div>
             <Link to="/alerts" aria-label={`Alerts, ${user.unread} new`} className="t-press relative ml-1 grid size-11 place-items-center rounded-control text-soft hover:bg-raised hover:text-foreground">
               <Bell className="size-5" aria-hidden />
               {user.unread > 0 && <span className="t-pop data absolute top-1 right-0.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-mismatch px-1 text-[0.6875rem] leading-none font-semibold text-background">{user.unread > 99 ? "99+" : user.unread}</span>}
             </Link></> : user === null && <Button asChild variant="outline" className="border-border-strong"><Link to="/signin">Sign in</Link></Button>}
+          <PhoneMenu user={user} home={onStart ? HOME : undefined} className={cn("ml-1.5", user ? "min-[53rem]:hidden" : "md:hidden")} />
         </div>
       </nav>
-      {field && <div className={cn("w-full", user ? "xl:w-auto xl:min-w-0 xl:flex-1" : "lg:w-auto lg:min-w-0 lg:flex-1", arrive && "t-arrive")}>{field}</div>}
     </div>
   </header>;
 }

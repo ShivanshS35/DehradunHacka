@@ -7,7 +7,8 @@
     scale var(--motion-release) var(--motion-ease),
     background-color var(--motion-hover-out) ease,
     border-color var(--motion-hover-out) ease,
-    color var(--motion-hover-out) ease;
+    color var(--motion-hover-out) ease,
+    box-shadow var(--motion-hover-out) ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .t-press:hover { transition-duration: var(--motion-release), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in); }
@@ -47,8 +48,9 @@
 @media (hover: hover) { .nav-item:hover::after { scale: 1 1; } }
 @keyframes nav-line { from { scale: 0 1; } }
 
-/* The link field, arriving in the top bar. */
-.t-arrive { animation: t-enter var(--duration-slow) var(--motion-ease) backwards; }
+/* The floating link bar, rising into place. */
+.t-dock { animation: t-dock 500ms var(--motion-ease) 150ms backwards; }
+@keyframes t-dock { from { transform: translateY(calc(100% + 2rem)); } }
 
 /* Shimmer text: only while something is really running. */
 .t-shimmer { position: relative; display: inline-block; } /* a box of its own, so a wrapped line shimmers in place */
@@ -87,7 +89,7 @@
 @media (hover: hover) { .t-card:hover { transition-duration: var(--motion-hover-in); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .t-arrive, .nav-item::after, .t-enter, .t-pop, .t-part, .t-draw, .t-shake, .t-pulse { animation: none !important; }
+  .t-dock, .nav-item::after, .t-enter, .t-pop, .t-part, .t-draw, .t-shake, .t-pulse { animation: none !important; }
   .t-shimmer::before { animation: none; content: none; }
   .t-swap > * { transition-property: opacity; }
   .t-swap > [data-on="false"] { scale: none; filter: none; }
