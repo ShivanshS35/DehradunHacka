@@ -75,7 +75,7 @@
 @keyframes card-rise { from { transform: translateY(372px) scale(0.94); } }
 @keyframes chip-out { 0% { transform: translate(var(--fx), var(--fy)) rotate(var(--turn)) scale(0.55); opacity: 0; } 22% { opacity: 1; } }
 
-@media (width < 1180px) {
+@media (width < 1240px) {
   .hero-chip { width: 232px; padding: 14px 16px 15px 24px; }
   .hero-chip .chip-value { font-size: 1.0625rem; }
   .hero-c1, .hero-c3 { left: calc(50vw + 8px); }
