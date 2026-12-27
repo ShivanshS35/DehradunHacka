@@ -33,8 +33,8 @@ const HOME = backTo("/", "Back to home");
 let welcomed = false;
 
 /** Holds its cards' entrance until it's on screen. */
-function Seen({ children, className }: { children: ReactNode; className?: string }) {
-  const [ref, seen] = useSeen<HTMLDivElement>();
+function Seen({ children, className, much }: { children: ReactNode; className?: string; much?: number }) {
+  const [ref, seen] = useSeen<HTMLDivElement>(much);
   return <div ref={ref} data-seen={seen} className={cn("t-inview", className)}>{children}</div>;
 }
 
@@ -92,11 +92,12 @@ export function Landing() {
           <Link to="/sample" state={HOME} className="t-press glass relative inline-flex min-h-11 items-center rounded-full px-4.5 text-foreground hover:bg-raised">See a sample report</Link></div>
       </div>
     </div>
-    <main>
+    {/* Clipped sideways, so a card flying in never widens the page. */}
+    <main className="overflow-x-clip">
       <section className="wrap grid items-center gap-x-18 gap-y-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <div><h2 className="display text-4xl sm:text-[3.375rem]">You sign up. The details stay hidden.</h2>
           <dl className="mt-10">{PROBLEMS.map(([title, text]) => <div key={title} className="grid items-baseline gap-x-6 gap-y-1 border-t-[1.5px] py-6 sm:grid-cols-[14rem_1fr]"><dt className="font-display text-4xl font-bold">{title}</dt><dd className="max-w-[46ch] text-lg text-soft">{text}</dd></div>)}</dl></div>
-        <div className="pile">{PILE.map(([from, says]) => <div key={from}><p className="text-sm font-semibold opacity-85">{from}</p><p className="mt-1.5 font-display text-2xl leading-tight font-bold">{says}</p></div>)}</div>
+        <Seen much={0.4} className={cn("pile", still && "is-still")}>{PILE.map(([from, says]) => <div key={from}><p className="text-sm font-semibold opacity-85">{from}</p><p className="mt-1.5 font-display text-2xl leading-tight font-bold">{says}</p></div>)}</Seen>
       </section>
 
       <div className="bg-card"><section id="answers" className="wrap py-16 sm:py-24">
